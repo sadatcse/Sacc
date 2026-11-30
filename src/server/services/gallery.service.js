@@ -1,5 +1,6 @@
 // Photo gallery (Dashboard → Gallery → /gallery and the home page preview).
-// Photos are uploads (stored in MongoDB), files from public/gallery, or images picked from news posts.
+// Photos are uploads (stored in MongoDB), files from public/gallery, images picked from news posts, or Google Drive
+// files (uploaded to the site's Drive folder, or added from share links — src/server/services/drive.service.js).
 import fs from 'node:fs';
 import path from 'node:path';
 import { cache } from 'react';
@@ -9,6 +10,7 @@ import GalleryPhoto from '@/models/GalleryPhoto';
 import Post from '@/models/Post';
 import { DEFAULT_ALBUM, imageSize, scanGalleryFolder } from '@/lib/gallery';
 import { encodeImage } from '@/lib/image-encode';
+import { addLink, uploadBuffer } from '@/server/services/drive.service';
 import { HttpError } from '@/server/http';
 import { assertId, notFound, str, toPlain } from '@/server/validate';
 
@@ -157,16 +159,53 @@ const cleanMeta = (input = {}) => ({
   ...(input.featured !== undefined && { featured: input.featured === true || input.featured === 'true' }),
 });
 
-// One photo per request (multipart: photo, caption?, album?)
+// One photo per request (multipart: photo, caption?, album?, target?)
+//   target 'local' (default) → stored in MongoDB · 'drive' → saved in Google Drive (Gallery folder), shown from there
 export async function uploadPhoto(form, { userId } = {}) {
   const encoded = await encode(form.get('photo'));
-  const row = await GalleryPhoto.create({
-    source: 'upload',
-    ...encoded,
-    ...cleanMeta({ caption: form.get('caption') ?? '', album: form.get('album') ?? DEFAULT_ALBUM }),
-    createdBy: userId,
-  });
+  const meta = cleanMeta({ caption: form.get('caption') ?? '', album: form.get('album') ?? DEFAULT_ALBUM });
+  if (str(form.get('target'), 10) === 'drive') {
+    const photo = form.get('photo');
+    const base = str(photo?.name, 100).replace(/\.[^.]+$/, '') || 'gallery-photo';
+    const file = await uploadBuffer({
+      data: encoded.image.data,
+      name: `${base}.${encoded.image.contentType.split('/')[1].replace('jpeg', 'jpg')}`,
+      mimeType: encoded.image.contentType,
+      folder: 'gallery',
+      kind: 'image',
+      width: encoded.width,
+      height: encoded.height,
+      userId,
+    });
+    const row = await GalleryPhoto.create({ source: 'drive', src: file.src, driveId: file.id, width: encoded.width, height: encoded.height, ...meta, createdBy: userId });
+    return toAdmin(row.toObject());
+  }
+  const row = await GalleryPhoto.create({ source: 'upload', ...encoded, ...meta, createdBy: userId });
   return toAdmin(row.toObject());
+}
+
+// Body: { links: [share links] or "one per line", album?, caption? } — each file must be shared "Anyone with the link"
+export async function addFromDrive(input = {}, { userId } = {}) {
+  const links = (Array.isArray(input.links) ? input.links : String(input.links ?? '').split(/[\s,]+/)).map((l) => str(l, 600)).filter(Boolean).slice(0, 100);
+  if (!links.length) throw new HttpError(400, 'Paste at least one Google Drive link.');
+  const meta = cleanMeta({ caption: input.caption ?? '', album: input.album ?? DEFAULT_ALBUM });
+  const errors = [];
+  const photos = [];
+  for (const link of links) {
+    try {
+      const file = await addLink(link, { kind: 'image', userId });
+      if (await GalleryPhoto.exists({ driveId: file.id, ...NOT_DELETED })) {
+        errors.push(`${link}: already in the gallery`);
+        continue;
+      }
+      const caption = meta.caption || (file.name ? file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, 200) : '');
+      const row = await GalleryPhoto.create({ source: 'drive', src: file.src, driveId: file.id, width: file.width || 1200, height: file.height || 900, ...meta, caption, createdBy: userId });
+      photos.push(toAdmin(row.toObject()));
+    } catch (error) {
+      errors.push(`${link.length > 60 ? `${link.slice(0, 57)}…` : link}: ${error.message}`);
+    }
+  }
+  return { added: photos.length, photos, errors };
 }
 
 // "Change picture": any photo (upload, folder or news) gets a new stored image
@@ -175,7 +214,7 @@ export async function replaceImage(id, form) {
   const encoded = await encode(form.get('photo'));
   const row = await GalleryPhoto.findOneAndUpdate(
     { _id: id, ...NOT_DELETED },
-    { $set: { ...encoded, source: 'upload', src: '' }, $inc: { version: 1 } },
+    { $set: { ...encoded, source: 'upload', src: '' }, $unset: { driveId: 1 }, $inc: { version: 1 } },
     { returnDocument: 'after' }
   ).lean();
   if (!row) throw notFound('Photo');
@@ -211,16 +250,17 @@ export async function deletePhoto(id) {
 
 // ---------- news images ----------
 
-// Every image used by a published post (cover + images in the text)
+// Every image used by a published post (cover + images in the text + its photo gallery)
 function postImages(post) {
   const images = [{ src: post.cover, kind: 'Cover' }];
   for (const block of post.body || []) if (block?.type === 'image' && block.src) images.push({ src: block.src, kind: 'In article', caption: block.caption || block.alt });
+  for (const item of post.media || []) if (item?.kind === 'image' && item.src) images.push({ src: item.src, kind: 'Post photo', caption: item.caption });
   return images.filter((i) => typeof i.src === 'string' && /^(\/|https?:\/\/)/.test(i.src));
 }
 
 export async function newsImages() {
   const [posts, added] = await Promise.all([
-    Post.find({ status: 'published' }).select('title slug date category cover body').sort({ date: -1 }).limit(300).lean(),
+    Post.find({ status: 'published' }).select('title slug date category cover body media').sort({ date: -1 }).limit(300).lean(),
     GalleryPhoto.find({ source: 'news', ...NOT_DELETED }).select('src').lean(),
   ]);
   const inGallery = new Set(added.map((p) => p.src));
@@ -255,7 +295,7 @@ export async function addFromNews(input = {}, { userId } = {}) {
   if (!items.length) throw new HttpError(400, 'Select at least one photo.');
   const album = str(input.album, 80);
   const ids = [...new Set(items.map((i) => str(i.postId)).filter((id) => /^[a-f\d]{24}$/i.test(id)))];
-  const posts = new Map((await Post.find({ _id: { $in: ids } }).select('title cover body').lean()).map((p) => [String(p._id), p]));
+  const posts = new Map((await Post.find({ _id: { $in: ids } }).select('title cover body media').lean()).map((p) => [String(p._id), p]));
   const existing = new Set((await GalleryPhoto.find({ source: 'news', ...NOT_DELETED }).select('src').lean()).map((p) => p.src));
   const docs = [];
   for (const { postId, src } of items) {

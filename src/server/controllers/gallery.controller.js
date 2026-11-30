@@ -19,8 +19,16 @@ export async function list({ query, session }) {
   return ok(await gallery.getGalleryPhotos());
 }
 
+// multipart: photo, caption?, album?, target? ('local' = stored by the site, 'drive' = saved in Google Drive)
 export async function upload({ req, session }) {
   return created(await gallery.uploadPhoto(await formData(req), { userId: session._id }), 'Photo added.');
+}
+
+// { links: [Google Drive share links], album?, caption? }
+export async function addFromDrive({ req, session }) {
+  const result = await gallery.addFromDrive(await readJson(req), { userId: session._id });
+  const failed = result.errors.length ? ` ${result.errors.length} could not be added.` : '';
+  return created(result, `${result.added} photo${result.added === 1 ? '' : 's'} added from Google Drive.${failed}`);
 }
 
 export async function update({ req, params }) {

@@ -7,6 +7,7 @@ import { readingTime } from '@/lib/news-utils';
 import { categoryLabel } from '@/data/news-categories';
 import { formatCalendarDate } from '@/lib/utils';
 import RichText from '@/components/news/RichText';
+import PostMedia from '@/components/news/PostMedia';
 import ShareButton from '@/components/news/ShareButton';
 import { Reveal } from '@/components/home/motion';
 
@@ -57,6 +58,8 @@ export default function ArticleView({ post }) {
       <div className="mt-10">
         <RichText blocks={post.body} />
       </div>
+
+      {post.media?.length > 0 && <PostMedia items={post.media} className="mt-12" />}
 
       {post.tags.length > 0 && (
         <div className="mt-10 flex flex-wrap gap-2">

@@ -6,6 +6,7 @@ import { textToBlocks, textToGuests } from '@/lib/news-format';
 import { HttpError } from '@/server/http';
 import { assertId, list, makeSlug, notFound, str, toPlain } from '@/server/validate';
 import { escapeRegex } from '@/lib/utils';
+import { driveIdFromSrc } from '@/lib/drive-link';
 import { todayISO } from '@/lib/news-utils';
 import { cache } from 'react';
 import { cachedPublic } from '@/lib/public-cache';
@@ -14,6 +15,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CATEGORY_KEYS = newsCategories.map((c) => c.key).filter((k) => k !== UPCOMING);
 const BLOCK_TYPES = ['p', 'h2', 'h3', 'quote', 'ul', 'ol', 'code', 'table', 'image'];
 const LIST_FIELDS = '-body'; // list views don't need the full body
+const MAX_MEDIA = 60;
+const MEDIA_SRC = /^\/(?!\/)\S*$|^https:\/\/\S+$/i; // a path on this site or a full https link
 
 // ---------- reads (public pages) ----------
 
@@ -104,6 +107,33 @@ function cleanBlock(b) {
   }
 }
 
+// "Photos & videos" of a post (see the shape in src/models/Post.js). Unknown fields are dropped.
+function cleanMedia(items) {
+  if (!Array.isArray(items)) return [];
+  const out = [];
+  for (const item of items.slice(0, MAX_MEDIA)) {
+    const kind = item?.kind === 'video' ? 'video' : item?.kind === 'image' ? 'image' : null;
+    const src = str(item?.src, 600);
+    if (!kind || !MEDIA_SRC.test(src)) continue;
+    const driveId = driveIdFromSrc(src);
+    const entry = { kind, provider: driveId ? 'drive' : src.startsWith('/') ? 'local' : 'link', src };
+    if (driveId) {
+      entry.driveId = driveId;
+      entry.public = item.public !== false;
+    }
+    const poster = str(item.poster, 600);
+    if (kind === 'video' && MEDIA_SRC.test(poster)) entry.poster = poster;
+    const caption = str(item.caption, 300);
+    if (caption) entry.caption = caption;
+    for (const key of ['width', 'height']) {
+      const n = Math.round(Number(item[key]));
+      if (n > 0 && n < 20000) entry[key] = n;
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
 function cleanEvent(input = {}) {
   const date = str(input.date, 10);
   if (!DAY.test(date)) throw new HttpError(400, 'Event date must be YYYY-MM-DD.');
@@ -155,6 +185,7 @@ function cleanPost(input, { partial = false } = {}) {
   if (has('featured')) data.featured = Boolean(input.featured);
   if (has('bodyText')) data.body = textToBlocks(input.bodyText).map(cleanBlock).filter(Boolean);
   else if (has('body')) data.body = (Array.isArray(input.body) ? input.body : []).map(cleanBlock).filter(Boolean);
+  if (has('media')) data.media = cleanMedia(input.media);
 
   const type = data.type ?? input.type;
   if (has('event') && type === 'event') data.event = cleanEvent(input.event);

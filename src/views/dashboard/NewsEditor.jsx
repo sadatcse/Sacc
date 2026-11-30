@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FaArrowLeft, FaExternalLinkAlt, FaImage } from 'react-icons/fa';
@@ -9,6 +9,8 @@ import { newsCategories, UPCOMING } from '@/data/news-categories';
 import { slugify } from '@/lib/utils';
 import EntityForm, { setPath } from '@/components/forms/EntityForm';
 import { uploadImage } from '@/components/forms/ImageField';
+import MediaEditor from '@/components/forms/MediaEditor';
+import { useUploadTarget } from '@/hooks/useDriveStatus';
 import PageTitle from '@/components/dashboard/PageTitle';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -24,6 +26,7 @@ const NEW_POST = {
   date: new Date().toISOString().slice(0, 10),
   author: { name: 'University of South Asia', role: 'Official Page', verified: true },
   bodyText: '',
+  media: [],
   event: { date: new Date().toISOString().slice(0, 10), time: '', venue: '', organizer: '', guestsText: '', participants: {}, link: {} },
 };
 
@@ -34,6 +37,7 @@ function toForm(post) {
     ...post,
     tags: (post.tags || []).join(', '),
     bodyText: blocksToText(post.body || []),
+    media: Array.isArray(post.media) ? post.media : [],
     event: { ...NEW_POST.event, ...(post.event || {}), guestsText: guestsToText(post.event?.guests || []) },
   };
 }
@@ -49,7 +53,7 @@ const SIDE_FIELDS = [
   { name: 'category', label: 'Category', type: 'select', options: CATEGORY_OPTIONS, full: true },
   { name: 'date', label: 'Publish date', type: 'date', required: true },
   { name: 'slug', label: 'URL slug', placeholder: 'auto from title' },
-  { name: 'cover', label: 'Cover image', type: 'image', folder: 'news', aspect: 'wide', required: true, placeholder: '/news/photo.jpg or https://…', help: 'Upload a photo or paste a link. Wide photos (16:9) look best.' },
+  { name: 'cover', label: 'Cover image', type: 'image', folder: 'news', aspect: 'wide', required: true, drive: true, placeholder: '/news/photo.jpg or https://…', help: 'Upload a photo or paste a link. Wide photos (16:9) look best.' },
   { name: 'tags', label: 'Tags', type: 'list', full: true, placeholder: 'CSE, Seminar' },
   { name: 'featured', label: 'Featured at the top of /news', type: 'checkbox', full: true },
   { type: 'heading', label: 'Author' },
@@ -80,6 +84,7 @@ const EVENT_FIELDS = [
 // Uploads a picture and adds it to the body as ![caption](/uploads/…) — the article shows it full width
 function InsertImage({ onInsert, disabled }) {
   const input = useRef(null);
+  const { target } = useUploadTarget();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pick = async (file) => {
@@ -87,7 +92,7 @@ function InsertImage({ onInsert, disabled }) {
     setBusy(true);
     setError('');
     try {
-      const url = await uploadImage(file, 'news');
+      const url = await uploadImage(file, 'news', { target });
       const caption = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
       onInsert(`![${caption}](${url})`);
     } catch (err) {
@@ -118,6 +123,8 @@ export default function NewsEditor({ id }) {
   const [status, setStatus] = useState({ type: '', message: '' });
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [uploading, setUploading] = useState(false); // photos / videos still uploading → saving waits
+  const setMedia = useCallback((update) => setValues((s) => ({ ...s, media: typeof update === 'function' ? update(s.media || []) : update })), []);
 
   useEffect(() => {
     if (isNew) return;
@@ -134,6 +141,10 @@ export default function NewsEditor({ id }) {
 
   const save = async (e) => {
     e.preventDefault();
+    if (uploading) {
+      setStatus({ type: 'error', message: 'Wait until the photos and videos finish uploading, then save.' });
+      return;
+    }
     setSaving(true);
     setStatus({ type: '', message: '' });
     const { event, ...rest } = values;
@@ -182,7 +193,7 @@ export default function NewsEditor({ id }) {
               <Button variant="secondary" href={`/news/${publicSlug}`} target="_blank"><FaExternalLinkAlt /> View</Button>
             )}
             {!isNew && <Button variant="danger" onClick={() => setConfirmDelete(true)} disabled={saving}>Delete</Button>}
-            <Button type="submit" disabled={saving}>{saving ? 'Saving…' : isNew ? 'Create post' : 'Save changes'}</Button>
+            <Button type="submit" disabled={saving || uploading}>{saving ? 'Saving…' : uploading ? 'Uploading media…' : isNew ? 'Create post' : 'Save changes'}</Button>
           </>
         }
       />
@@ -205,6 +216,10 @@ export default function NewsEditor({ id }) {
               </div>
               <p className="mt-2 text-xs leading-relaxed text-subtle">{BODY_HELP}</p>
             </div>
+          </Card>
+
+          <Card title={`Photos & videos${values.media?.length ? ` (${values.media.length})` : ''}`}>
+            <MediaEditor items={values.media || []} onChange={setMedia} onBusyChange={setUploading} onSetCover={(src) => onChange('cover', src)} disabled={saving} />
           </Card>
 
           {values.type === 'event' && (

@@ -18,7 +18,8 @@ export function setPath(obj, path, value) {
  * Field: { name, label, type, options?, required?, placeholder?, help?, rows?, full? }
  * Types: text | email | password | url | number | date | textarea | select | checkbox | list (comma separated)
  *        | lines (array, one item per line) | rows (array of objects via ListEditor; pass `columns`, `addLabel`) | heading
- *        | image (link or upload with preview; pass `folder`: news | about | executives | alumni | profiles | general)
+ *        | image (link or upload with preview; pass `folder`: news | about | executives | alumni | profiles | general;
+ *          `drive: true` adds “save to Google Drive” and Drive share links — admin pages only)
  */
 export default function EntityForm({ fields, values, onChange, disabled }) {
   return (
@@ -45,7 +46,7 @@ export default function EntityForm({ fields, values, onChange, disabled }) {
             </label>
           );
         } else if (type === 'image') {
-          control = <ImageField label={label} name={name} value={raw ?? ''} onChange={(v) => onChange(name, v)} folder={folder} aspect={aspect} required={rest.required} placeholder={rest.placeholder} disabled={disabled} />;
+          control = <ImageField label={label} name={name} value={raw ?? ''} onChange={(v) => onChange(name, v)} folder={folder} aspect={aspect} required={rest.required} placeholder={rest.placeholder} disabled={disabled} drive={rest.drive} />;
         } else if (type === 'select') {
           control = <Select label={label} name={name} value={raw ?? ''} onChange={(e) => onChange(name, e.target.value)} options={options} disabled={disabled} {...rest} />;
         } else if (type === 'rows') {

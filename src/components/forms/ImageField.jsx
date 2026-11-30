@@ -1,8 +1,11 @@
 'use client';
 import { useRef, useState } from 'react';
-import { FaCloudUploadAlt, FaImage, FaTimes } from 'react-icons/fa';
+import { FaCloudUploadAlt, FaGoogleDrive, FaImage, FaTimes } from 'react-icons/fa';
 import { apiSecure, apiError } from '@/lib/api-client';
+import { parseDriveLink } from '@/lib/drive-link';
+import { useUploadTarget } from '@/hooks/useDriveStatus';
 import { cn } from '@/lib/utils';
+import StorageSelect from './StorageSelect';
 
 // Shrinks big phone photos in the browser before upload (max 2400 px, JPEG) so uploads stay quick on slow
 // connections. The server re-encodes everything to WebP anyway; any failure just sends the original file.
@@ -22,22 +25,38 @@ async function shrink(file) {
   }
 }
 
-// Uploads one image → its URL (/uploads/…). `folder`: news | about | executives | alumni | profiles | general
-export async function uploadImage(file, folder = 'general') {
+// Uploads one image → { url, width, height, size, provider }. `folder`: news | about | executives | alumni | profiles | general
+// `target`: 'local' (this website, /uploads/…) or 'drive' (Google Drive, /api/drive/file/… — admins only)
+export async function uploadImageData(file, folder = 'general', { target = 'local' } = {}) {
   const form = new FormData();
   form.append('file', await shrink(file));
   form.append('folder', folder);
+  form.append('target', target);
   const res = await apiSecure.post('/uploads', form);
-  return res.data.data.url;
+  return res.data.data;
+}
+
+// Uploads one image → its URL
+export async function uploadImage(file, folder = 'general', options) {
+  return (await uploadImageData(file, folder, options)).url;
+}
+
+// A Google Drive share link → the photo's address on this site (/api/drive/file/<id>). Admins only.
+export async function imageFromDriveLink(url) {
+  const res = await apiSecure.post('/drive/link', { url, kind: 'image' });
+  return res.data.data;
 }
 
 /**
  * Photo field: paste an image link OR upload a file (button or drag & drop), with a preview.
  *   <ImageField label="Photo" name="photo" value={url} onChange={(url) => …} folder="executives" />
  * In EntityForm: { name: 'photo', label: 'Photo', type: 'image', folder: 'executives' }
+ * `drive` (admin pages): choose "Save to: This website | Google Drive", and a pasted Google Drive share link is
+ * turned into a photo shown from Drive.
  */
-export default function ImageField({ label, name, value = '', onChange, folder = 'general', placeholder = 'https://… or upload', help, required, disabled, aspect = 'square' }) {
+export default function ImageField({ label, name, value = '', onChange, folder = 'general', placeholder = 'https://… or upload', help, required, disabled, aspect = 'square', drive = false }) {
   const input = useRef(null);
+  const storage = useUploadTarget({ enabled: drive });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -49,10 +68,24 @@ export default function ImageField({ label, name, value = '', onChange, folder =
     setBusy(true);
     setError('');
     try {
-      onChange(await uploadImage(file, folder));
+      onChange(await uploadImage(file, folder, { target: drive ? storage.target : 'local' }));
       setBroken(false);
     } catch (err) {
       setError(apiError(err, 'Upload failed. Please try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Pasted Google Drive link → /api/drive/file/<id> (the file must be shared "Anyone with the link")
+  const fromDrive = async (link) => {
+    setBusy(true);
+    setError('');
+    try {
+      onChange((await imageFromDriveLink(link)).src);
+      setBroken(false);
+    } catch (err) {
+      setError(apiError(err, 'Could not add this Google Drive photo.'));
     } finally {
       setBusy(false);
     }
@@ -105,7 +138,9 @@ export default function ImageField({ label, name, value = '', onChange, folder =
             value={value}
             onChange={(e) => {
               setBroken(false);
-              onChange(e.target.value);
+              const text = e.target.value.trim();
+              if (drive && /^https?:\/\//.test(text) && parseDriveLink(text)) fromDrive(text);
+              else onChange(e.target.value);
             }}
             placeholder={placeholder}
             required={required}
@@ -127,7 +162,11 @@ export default function ImageField({ label, name, value = '', onChange, folder =
               </button>
             )}
             {broken && value && <span className="text-xs text-amber-700 dark:text-amber-300">The image at this link can’t be loaded.</span>}
+            {drive && value.startsWith('/api/drive/') && (
+              <span className="inline-flex items-center gap-1 text-xs text-green-700 dark:text-green-400"><FaGoogleDrive aria-hidden /> From Google Drive</span>
+            )}
           </div>
+          {drive && <StorageSelect target={storage.target} onChange={storage.setTarget} drive={storage.drive} disabled={locked} compact />}
         </div>
         <input
           ref={input}
@@ -143,6 +182,7 @@ export default function ImageField({ label, name, value = '', onChange, folder =
       </div>
       {error && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>}
       {help && <p className="mt-1 text-xs text-subtle">{help}</p>}
+      {drive && <p className="mt-1 text-xs text-subtle">You can also paste a Google Drive photo link (shared “Anyone with the link”).</p>}
     </div>
   );
 }

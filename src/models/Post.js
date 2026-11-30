@@ -24,6 +24,10 @@ const PostSchema = new mongoose.Schema(
     tags: { type: [String], default: [] },
     featured: { type: Boolean, default: false },
     body: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    // Photos & videos shown under the post, in this order:
+    //   { kind: 'image' | 'video', provider: 'local' | 'drive' | 'link', src, driveId?, public?, poster?, caption?, width?, height? }
+    //   local → /uploads/… on this server · drive → /api/drive/file/<driveId> (videos play in Google's player) · link → https://…
+    media: { type: [mongoose.Schema.Types.Mixed], default: [] },
     // { date, time?, venue?, organizer?, participants?, link?, guests? } — events only
     event: { type: mongoose.Schema.Types.Mixed, default: undefined },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

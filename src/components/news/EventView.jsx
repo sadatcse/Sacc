@@ -6,6 +6,7 @@ import { eventStatus } from '@/lib/news-utils';
 import { categoryLabel } from '@/data/news-categories';
 import { formatCalendarDate } from '@/lib/utils';
 import RichText from '@/components/news/RichText';
+import PostMedia from '@/components/news/PostMedia';
 import ShareButton from '@/components/news/ShareButton';
 import { CategoryBadge, StatusBadge } from '@/components/news/NewsCard';
 import { Reveal } from '@/components/home/motion';
@@ -59,6 +60,12 @@ export default function EventView({ post }) {
             <h2 className="mb-4 text-2xl font-bold text-ink">About the Event</h2>
             <RichText blocks={post.body} />
           </Reveal>
+
+          {post.media?.length > 0 && (
+            <Reveal className={panel}>
+              <PostMedia items={post.media} />
+            </Reveal>
+          )}
 
           {event.guests?.length > 0 && (
             <Reveal className={panel}>

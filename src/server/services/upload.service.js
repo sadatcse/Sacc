@@ -1,16 +1,21 @@
 // Image uploads for every photo field (news covers and article images, executive / alumni / profile photos,
-// About page photo…). Files are re-encoded to WebP (when sharp is available) and saved on disk in UPLOAD_DIR (default <app>/uploads),
-// served by app/uploads/[...path]/route.js at /uploads/<folder>/<yyyy>/<mm>/<name>.webp.
+// About page photo…). Files are re-encoded to WebP (when sharp is available) and saved either
+//   on this server — UPLOAD_DIR (default <app>/uploads), served by app/uploads/[...path]/route.js at
+//                     /uploads/<folder>/<yyyy>/<mm>/<name>.webp
+//   or in Google Drive (admins, `target: 'drive'`) — served at /api/drive/file/<id> (src/server/services/drive.service.js)
 // Not in public/: Next.js only serves public files that existed at build time, so runtime uploads (cPanel) live
-// outside it. Keep the uploads folder when you redeploy — it's the only copy of the pictures.
+// outside it. Keep the uploads folder when you redeploy — it's the only copy of the pictures and videos.
+// Videos are uploaded in chunks by src/server/services/media.service.js and stored in UPLOAD_DIR/videos.
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { HttpError } from '@/server/http';
 import { str } from '@/server/validate';
 import { encodeImage } from '@/lib/image-encode';
+import { UPLOAD_DIR } from '@/lib/upload-dir';
+import { uploadBuffer } from '@/server/services/drive.service';
 
-export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads'));
+export { UPLOAD_DIR };
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // before re-encoding
 
 // Folder → longest side after re-encoding. Members (non-admins) may only upload their own profile photo.
@@ -24,37 +29,61 @@ export const UPLOAD_FOLDERS = {
 };
 const MEMBER_FOLDERS = ['profiles'];
 
-const CONTENT_TYPES = { '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.avif': 'image/avif' };
+const IMAGE_TYPES = { '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.avif': 'image/avif' };
+const VIDEO_TYPES = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.ogv': 'video/ogg', '.3gp': 'video/3gpp' };
 
-// multipart: file, folder? → { url, width, height, size }
+// New unique path inside UPLOAD_DIR: <folder>/<yyyy>/<mm>/<name><ext> → { dir (absolute), file (absolute), url }
+export async function newUploadPath(folder, ext) {
+  const now = new Date();
+  const parts = [folder, String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, '0')];
+  const name = `${now.getTime().toString(36)}-${crypto.randomBytes(5).toString('hex')}${ext}`;
+  const dir = path.join(UPLOAD_DIR, ...parts);
+  await fs.mkdir(dir, { recursive: true });
+  return { dir, file: path.join(dir, name), url: `/uploads/${[...parts, name].join('/')}` };
+}
+
+// Image bytes → stored picture { url, width, height, size, provider, driveId? }.
+// target 'drive' puts it in Google Drive (admins only — checked by the caller).
+export async function storeImage(buffer, { folder = 'general', target = 'local', name = '', userId } = {}) {
+  const maxEdge = UPLOAD_FOLDERS[folder] || 2000;
+  // WebP via sharp; on servers without sharp the original JPEG / PNG / WebP / GIF is kept (src/lib/image-encode.js)
+  const encoded = await encodeImage(buffer, { maxEdge });
+  if (!encoded) throw new HttpError(400, 'That file is not an image we can read. Use JPG, PNG, WebP or GIF.');
+  if (target === 'drive') {
+    const base = str(name, 100).replace(/\.[^.]+$/, '') || `${folder}-photo`;
+    const file = await uploadBuffer({ data: encoded.data, name: `${base}${encoded.ext}`, mimeType: encoded.contentType, folder: folder === 'news' ? 'news' : 'general', kind: 'image', width: encoded.width, height: encoded.height, userId });
+    return { url: file.src, width: encoded.width, height: encoded.height, size: encoded.data.length, provider: 'drive', driveId: file.id };
+  }
+  const { file, url } = await newUploadPath(folder, encoded.ext);
+  await fs.writeFile(file, encoded.data);
+  return { url, width: encoded.width, height: encoded.height, size: encoded.data.length, provider: 'local' };
+}
+
+// multipart: file, folder?, target? ('local' | 'drive') → { url, width, height, size, provider }
 export async function saveImage(form, { session }) {
   const file = form.get('file');
   if (!file || typeof file === 'string' || !file.size) throw new HttpError(400, 'Choose an image to upload.');
   if (file.size > MAX_UPLOAD_BYTES) throw new HttpError(400, 'The image must be 10 MB or smaller.');
   const folder = UPLOAD_FOLDERS[str(form.get('folder'), 20)] ? str(form.get('folder'), 20) : 'general';
   if (session.role !== 'admin' && !MEMBER_FOLDERS.includes(folder)) throw new HttpError(403, 'You can only upload your profile photo.');
-
-  // WebP via sharp; on servers without sharp the original JPEG / PNG / WebP / GIF is kept (src/lib/image-encode.js)
-  const encoded = await encodeImage(Buffer.from(await file.arrayBuffer()), { maxEdge: UPLOAD_FOLDERS[folder] });
-  if (!encoded) throw new HttpError(400, 'That file is not an image we can read. Use JPG, PNG, WebP or GIF.');
-
-  const now = new Date();
-  const dir = [folder, String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, '0')];
-  const name = `${now.getTime().toString(36)}-${crypto.randomBytes(5).toString('hex')}${encoded.ext}`;
-  await fs.mkdir(path.join(UPLOAD_DIR, ...dir), { recursive: true });
-  await fs.writeFile(path.join(UPLOAD_DIR, ...dir, name), encoded.data);
-  return { url: `/uploads/${[...dir, name].join('/')}`, width: encoded.width, height: encoded.height, size: encoded.data.length };
+  const target = str(form.get('target'), 10) === 'drive' ? 'drive' : 'local';
+  if (target === 'drive' && session.role !== 'admin') throw new HttpError(403, 'Only admins can upload to Google Drive.');
+  return storeImage(Buffer.from(await file.arrayBuffer()), { folder, target, name: file.name, userId: session._id });
 }
 
-// /uploads/<...parts> → { data, contentType } or null (only plain names inside UPLOAD_DIR, images only)
-export async function readUpload(parts = []) {
+// /uploads/<...parts> → { file (absolute path), size, contentType, video } or null
+// (only plain names inside UPLOAD_DIR, images and videos only, never the hidden .tmp / .drive-cache folders)
+export async function locateUpload(parts = []) {
   if (!parts.length || parts.some((p) => !/^[\w.-]+$/.test(p) || p.startsWith('.'))) return null;
   const full = path.resolve(UPLOAD_DIR, ...parts);
   if (!full.startsWith(UPLOAD_DIR + path.sep)) return null;
-  const contentType = CONTENT_TYPES[path.extname(full).toLowerCase()];
+  const ext = path.extname(full).toLowerCase();
+  const contentType = IMAGE_TYPES[ext] || VIDEO_TYPES[ext];
   if (!contentType) return null;
   try {
-    return { data: await fs.readFile(full), contentType };
+    const stat = await fs.stat(full);
+    if (!stat.isFile()) return null;
+    return { file: full, size: stat.size, contentType, video: Boolean(VIDEO_TYPES[ext]) };
   } catch {
     return null;
   }

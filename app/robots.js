@@ -1,13 +1,14 @@
 import { SITE_URL } from '@/lib/seo';
 
 // /robots.txt — public pages are open to search engines; private areas, the API and members-only pages are not.
-// Gallery images (/api/gallery/image/…) and uploaded photos (/uploads/…) stay crawlable for image search.
+// Gallery images (/api/gallery/image/…), Google Drive photos (/api/drive/file/…) and uploads (/uploads/…) stay
+// crawlable for image search.
 export default function robots() {
   return {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/api/gallery/image/', '/uploads/'],
+        allow: ['/', '/api/gallery/image/', '/api/drive/file/', '/uploads/'],
         disallow: [
           '/dashboard', // admin area
           '/account', // signed-in members

@@ -3,9 +3,12 @@ import { useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   FaCloudUploadAlt, FaNewspaper, FaFolderOpen, FaImages, FaEyeSlash, FaEye, FaThumbtack, FaTrashAlt, FaPen, FaSyncAlt, FaCheck, FaExternalLinkAlt,
-  FaSortNumericDown, FaArrowLeft, FaArrowRight, FaGripVertical,
+  FaSortNumericDown, FaArrowLeft, FaArrowRight, FaGripVertical, FaGoogleDrive, FaAngleDoubleLeft, FaAngleDoubleRight,
 } from 'react-icons/fa';
 import useApi from '@/hooks/useApi';
+import useDragSort from '@/hooks/useDragSort';
+import { useUploadTarget } from '@/hooks/useDriveStatus';
+import StorageSelect from '@/components/forms/StorageSelect';
 import { apiSecure, apiError } from '@/lib/api-client';
 import { cn, formatDate } from '@/lib/utils';
 import PageTitle from '@/components/dashboard/PageTitle';
@@ -19,7 +22,7 @@ import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Skeleton from '@/components/ui/Skeleton';
 
-const SOURCE_LABELS = { upload: ['Uploaded', 'blue'], folder: ['Folder', 'gray'], news: ['From news', 'amber'] };
+const SOURCE_LABELS = { upload: ['Uploaded', 'blue'], folder: ['Folder', 'gray'], news: ['From news', 'amber'], drive: ['Google Drive', 'green'] };
 const isRemote = (src) => /^https?:/.test(src);
 const selectClass =
   'h-10 rounded-lg border border-line/15 bg-surface px-3 text-sm text-ink focus:border-primary-500 focus:outline-none';
@@ -83,6 +86,7 @@ function IconButton({ label, icon: Icon, active, ...props }) {
 // ---------- upload panel ----------
 
 function UploadPanel({ files, albums, onDone, onCancel }) {
+  const { target, setTarget, drive } = useUploadTarget();
   const [album, setAlbum] = useState('');
   const [caption, setCaption] = useState('');
   const [progress, setProgress] = useState(null); // { done, total, errors: [] }
@@ -93,7 +97,7 @@ function UploadPanel({ files, albums, onDone, onCancel }) {
     setProgress({ done: 0, total: files.length, errors });
     for (const [i, file] of files.entries()) {
       try {
-        const res = await sendPhoto('/gallery', file, { album: album || 'Moments', caption: caption || captionFromFile(file.name) });
+        const res = await sendPhoto('/gallery', file, { album: album || 'Moments', caption: caption || captionFromFile(file.name), target });
         added.push(res.data.data);
       } catch (err) {
         errors.push(`${file.name}: ${apiError(err, 'upload failed')}`);
@@ -124,6 +128,8 @@ function UploadPanel({ files, albums, onDone, onCancel }) {
         </label>
       </div>
       <datalist id="gallery-albums">{albums.map((a) => <option key={a} value={a} />)}</datalist>
+      <StorageSelect target={target} onChange={setTarget} drive={drive} disabled={Boolean(progress)} className="mt-4" />
+      {target === 'drive' && <p className="mt-1.5 text-xs text-subtle">Photos are saved in your Google Drive folder “{drive.folderName || 'Website'} → Gallery” and shown on the site from there.</p>}
 
       {progress && (
         <div className="mt-4">
@@ -242,12 +248,83 @@ function NewsPicker({ albums, onClose, onAdded }) {
   );
 }
 
+// ---------- add from Google Drive links ----------
+
+function DrivePicker({ albums, onClose, onAdded }) {
+  const [links, setLinks] = useState('');
+  const [album, setAlbum] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState([]);
+  const [progress, setProgress] = useState('');
+  const count = links.split(/[\s,]+/).filter((l) => l.trim()).length;
+
+  // 5 links per request: each photo is downloaded and resized on the server, so batches keep requests short
+  const add = async () => {
+    const list = links.split(/[\s,]+/).map((l) => l.trim()).filter(Boolean);
+    setSaving(true);
+    setErrors([]);
+    const failed = [];
+    let added = 0;
+    try {
+      for (let i = 0; i < list.length; i += 5) {
+        setProgress(`${Math.min(i + 5, list.length)} of ${list.length}`);
+        const res = await apiSecure.post('/gallery/drive', { links: list.slice(i, i + 5), album: album || 'Moments' });
+        added += res.data.data.added;
+        failed.push(...res.data.data.errors);
+      }
+    } catch (err) {
+      failed.push(apiError(err));
+    } finally {
+      setSaving(false);
+      setProgress('');
+    }
+    if (added) onAdded(`${added} photo${added === 1 ? '' : 's'} added from Google Drive.${failed.length ? ` ${failed.length} could not be added.` : ''}`, !failed.length);
+    if (failed.length) {
+      setErrors(failed);
+      setLinks(failed.map((f) => f.split(': ')[0]).filter((l) => /^https?:|^[\w-]{20,}$/.test(l)).join('\n'));
+    }
+  };
+
+  return (
+    <Modal
+      open
+      title="Add photos from Google Drive"
+      onClose={saving ? undefined : onClose}
+      footer={
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
+          <input list="gallery-albums" value={album} onChange={(e) => setAlbum(e.target.value)} placeholder="Album (Moments)" className={cn(inputClass, 'sm:max-w-[200px]')} disabled={saving} />
+          <div className="flex gap-2 sm:ml-auto">
+            <Button variant="secondary" onClick={onClose} disabled={saving}>Close</Button>
+            <Button onClick={add} disabled={!count || saving}><FaGoogleDrive /> {saving ? `Adding ${progress}…` : `Add ${count || ''} photo${count === 1 ? '' : 's'}`}</Button>
+          </div>
+        </div>
+      }
+    >
+      <datalist id="gallery-albums">{albums.map((a) => <option key={a} value={a} />)}</datalist>
+      <ol className="mb-3 list-decimal space-y-1 pl-5 text-sm text-subtle">
+        <li>In Google Drive select the photos → right-click → <b>Share</b>.</li>
+        <li>Under “General access” choose <b>Anyone with the link</b>, then <b>Copy link</b> for each photo.</li>
+        <li>Paste the links below — one per line.</li>
+      </ol>
+      <textarea
+        value={links}
+        onChange={(e) => setLinks(e.target.value)}
+        rows={7}
+        disabled={saving}
+        placeholder={'https://drive.google.com/file/d/…/view?usp=sharing\nhttps://drive.google.com/file/d/…/view?usp=sharing'}
+        className="w-full rounded-lg border border-line/20 bg-surface px-3 py-2 font-mono text-xs text-ink placeholder-faint focus:border-primary-500 focus:outline-none"
+      />
+      <p className="mt-2 text-xs text-subtle">The photos stay in your Drive; the site keeps a small web-sized copy so the gallery loads fast. To upload new photos straight into Drive, use “Upload photos” and choose “Save to: Google Drive”.</p>
+      {errors.length > 0 && <Alert type="error" className="mt-3">{errors.join(' · ')}</Alert>}
+    </Modal>
+  );
+}
+
 // ---------- arrange (serial numbers) ----------
 
 // Drag the photos (or use the arrows) into the order the website should show them, then save → serial 1…n
 function ArrangePanel({ photos, onSave, onCancel }) {
   const [order, setOrder] = useState(() => photos.map((p) => p._id));
-  const [dragging, setDragging] = useState(null);
   const [saving, setSaving] = useState(false);
   const byId = useMemo(() => Object.fromEntries(photos.map((p) => [p._id, p])), [photos]);
   const changed = order.some((id, i) => id !== photos[i]._id);
@@ -260,6 +337,8 @@ function ArrangePanel({ photos, onSave, onCancel }) {
       return next;
     });
   };
+  // Mouse: drag the whole photo · touch screens: drag the grip handle (so the page still scrolls)
+  const { dragging, itemProps, handleProps } = useDragSort(move, { disabled: saving });
 
   const save = async () => {
     setSaving(true);
@@ -274,7 +353,7 @@ function ArrangePanel({ photos, onSave, onCancel }) {
     <>
       <div className="flex flex-wrap items-center gap-3 border-b border-line/10 bg-primary-500/5 px-4 py-3">
         <p className="text-sm text-body">
-          <span className="font-semibold text-ink">Arrange order:</span> drag the photos (or use the arrows) — the first one becomes serial 1. Pinned photos always stay on top of the gallery.
+          <span className="font-semibold text-ink">Arrange order:</span> drag the photos (on a phone, drag the <FaGripVertical className="inline" aria-hidden /> handle) or use the arrows — the first one becomes serial 1. Pinned photos always stay on top of the gallery.
         </p>
         <div className="flex gap-2 sm:ml-auto">
           <Button variant="secondary" size="sm" onClick={() => setOrder([...order].sort((a, b) => new Date(byId[b].createdAt) - new Date(byId[a].createdAt)))} disabled={saving}>Newest first</Button>
@@ -288,34 +367,26 @@ function ArrangePanel({ photos, onSave, onCancel }) {
           return (
             <li
               key={id}
-              draggable
-              onDragStart={(e) => {
-                setDragging(i);
-                e.dataTransfer.effectAllowed = 'move';
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (dragging !== null && dragging !== i) {
-                  move(dragging, i);
-                  setDragging(i);
-                }
-              }}
-              onDragEnd={() => setDragging(null)}
+              {...itemProps(i)}
               className={cn(
-                'cursor-grab overflow-hidden rounded-xl border bg-surface transition-shadow active:cursor-grabbing',
+                'cursor-grab select-none overflow-hidden rounded-xl border bg-surface transition-shadow active:cursor-grabbing',
                 dragging === i ? 'border-primary-500 opacity-60 shadow-lg' : 'border-line/10 hover:border-primary-500/50'
               )}
             >
               <div className="relative">
-                <Thumb photo={p} className="relative aspect-[4/3]" />
+                <Thumb photo={p} className="pointer-events-none relative aspect-[4/3]" />
                 <span className="absolute left-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-primary-600 px-2 text-xs font-bold text-white shadow">{i + 1}</span>
                 {p.featured && <Badge color="red" className="absolute right-2 top-2 !text-[10px] shadow">Pinned</Badge>}
-                <FaGripVertical className="absolute bottom-2 right-2 text-white drop-shadow" aria-hidden />
+                <button {...handleProps(i)} className="absolute bottom-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-lg bg-black/55 text-white shadow">
+                  <FaGripVertical aria-hidden />
+                </button>
               </div>
               <div className="flex items-center gap-1 p-2">
                 <p className="min-w-0 flex-1 truncate text-xs text-body" title={p.caption}>{p.caption || p.album}</p>
+                <IconButton label="Move to the start" icon={FaAngleDoubleLeft} disabled={i === 0 || saving} onClick={() => move(i, 0)} />
                 <IconButton label="Move earlier" icon={FaArrowLeft} disabled={i === 0 || saving} onClick={() => move(i, i - 1)} />
                 <IconButton label="Move later" icon={FaArrowRight} disabled={i === order.length - 1 || saving} onClick={() => move(i, i + 1)} />
+                <IconButton label="Move to the end" icon={FaAngleDoubleRight} disabled={i === order.length - 1 || saving} onClick={() => move(i, order.length - 1)} />
               </div>
             </li>
           );
@@ -335,6 +406,7 @@ export default function GalleryManager() {
   const [search, setSearch] = useState('');
   const [files, setFiles] = useState(null);
   const [picking, setPicking] = useState(false);
+  const [pickingDrive, setPickingDrive] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -441,11 +513,12 @@ export default function GalleryManager() {
     <>
       <PageTitle
         title="Gallery"
-        description="Photos on the Gallery page and the home page. Upload new ones, pick photos from news posts, change or hide any picture."
+        description="Photos on the Gallery page and the home page. Upload new ones (to this website or Google Drive), add Google Drive links or photos from news posts, change, hide or reorder any picture."
         actions={
           <>
             <Button variant="secondary" href="/gallery" target="_blank"><FaExternalLinkAlt /> View page</Button>
             <Button variant="secondary" onClick={() => setPicking(true)}><FaNewspaper /> Add from News</Button>
+            <Button variant="secondary" onClick={() => setPickingDrive(true)}><FaGoogleDrive className="text-green-600 dark:text-green-400" /> From Google Drive</Button>
             <Button onClick={() => uploadRef.current?.click()}><FaCloudUploadAlt /> Upload photos</Button>
           </>
         }
@@ -596,6 +669,18 @@ export default function GalleryManager() {
         />
       )}
 
+      {pickingDrive && (
+        <DrivePicker
+          albums={albums}
+          onClose={() => setPickingDrive(false)}
+          onAdded={(message, allDone) => {
+            if (allDone) setPickingDrive(false);
+            say('success', message);
+            reload();
+          }}
+        />
+      )}
+
       {picking && (
         <NewsPicker
           albums={albums}
@@ -611,7 +696,7 @@ export default function GalleryManager() {
       <ConfirmDialog
         open={Boolean(deleting)}
         title="Delete this photo?"
-        message="It is removed from the website. This can't be undone."
+        message={deleting?.source === 'drive' ? 'It is removed from the website (the file itself stays in your Google Drive).' : "It is removed from the website. This can't be undone."}
         confirmLabel="Delete photo"
         loading={busy === deleting?._id}
         onConfirm={remove}

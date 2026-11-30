@@ -88,6 +88,7 @@ const ENTITIES = [
   [/^\/api\/settings\/payments/, 'Payment methods'],
   [/^\/api\/settings\/certificate/, 'Certificate wording'],
   [/^\/api\/settings\/email$/, 'Email settings'],
+  [/^\/api\/drive$/, 'Google Drive settings'],
   [/^\/api\/profile/, 'Own profile'],
   [/^\/api\/contact/, 'Contact message'],
 ];

@@ -1,16 +1,19 @@
 import mongoose from 'mongoose';
 
-export const GALLERY_SOURCES = ['upload', 'folder', 'news'];
+export const GALLERY_SOURCES = ['upload', 'folder', 'news', 'drive'];
 
 // One photo on /gallery (and the home page preview). Managed in Dashboard → Gallery.
 //   upload → the image is stored here (re-encoded WebP) and served by /api/gallery/image/<id>/<version>
 //   folder → a file in public/gallery (imported once; `src` is its public path)
 //   news   → a news post's cover / body image (`src` is that image, `post` the post)
+//   drive  → a Google Drive file (uploaded to the site's Drive folder or added from a share link);
+//            `src` is /api/drive/file/<driveId>
 // Replacing the picture stores a new upload and bumps `version`, so caches never show the old one.
 const GalleryPhotoSchema = new mongoose.Schema(
   {
     source: { type: String, enum: GALLERY_SOURCES, default: 'upload', index: true },
-    src: { type: String, trim: true, default: '' }, // folder / news photos (uploads compute theirs)
+    src: { type: String, trim: true, default: '' }, // folder / news / drive photos (uploads compute theirs)
+    driveId: { type: String, trim: true }, // drive photos
     image: {
       data: { type: Buffer, select: false },
       contentType: { type: String, default: '' },
