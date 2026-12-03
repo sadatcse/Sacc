@@ -12,6 +12,7 @@ import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import { formatStudentId } from '@/lib/student-id';
 
 const KIND_OPTIONS = [{ value: 'student', label: 'Student' }, { value: 'faculty', label: 'Faculty' }];
 const SHIFT_OPTIONS = [{ value: '', label: 'Choose…' }, { value: 'day', label: 'Day' }, { value: 'evening', label: 'Evening' }];
@@ -145,7 +146,7 @@ export default function ExecutivesManager() {
       ),
     },
     { key: 'kind', header: 'Type', render: (p) => <Badge color={p.kind === 'faculty' ? 'amber' : 'blue'}>{p.kind === 'faculty' ? 'Faculty' : 'Student'}</Badge> },
-    { key: 'studentId', header: 'ID / Designation', render: (p) => (p.kind === 'faculty' ? p.designation : p.studentId) || <Missing /> },
+    { key: 'studentId', header: 'ID / Designation', render: (p) => (p.kind === 'faculty' ? p.designation : formatStudentId(p.studentId)) || <Missing /> },
     { key: 'batch', header: 'Batch', render: (p) => (p.kind === 'faculty' ? '—' : p.batch || <Missing />) },
     { key: 'department', header: 'Department', render: (p) => p.department || <Missing /> },
     { key: 'shift', header: 'Shift', render: (p) => (p.kind === 'faculty' ? '—' : SHIFT_LABELS[p.shift] || <Missing />) },

@@ -13,6 +13,7 @@ import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Skeleton from '@/components/ui/Skeleton';
+import { formatStudentId } from '@/lib/student-id';
 
 const WORDING_FIELDS = [
   { name: 'title', label: 'Title', required: true, placeholder: 'Certificate of Appreciation', full: true },
@@ -135,7 +136,7 @@ export default function CertificatesManager() {
       render: (e) => (
         <div>
           <p className="font-medium text-ink">{e.name}</p>
-          <p className="text-xs text-subtle">{[e.studentId && `ID ${e.studentId}`, e.batch].filter(Boolean).join(' · ') || '—'}</p>
+          <p className="text-xs text-subtle">{[e.studentId && `ID ${formatStudentId(e.studentId)}`, e.batch].filter(Boolean).join(' · ') || '—'}</p>
         </div>
       ),
     },

@@ -7,7 +7,7 @@ export const siteConfig = {
   slogan: 'Empowering Innovation Through Technology',
   description:
     'The official computer club of the University of South Asia — events, workshops, competitions and a community for every CSE student.',
-  url: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
+  url: process.env.NEXT_PUBLIC_SITE_URL || 'https://sacc.southasiauni.ac.bd',
   contact: {
     email: 'computerclub@southasiauni.ac.bd',
     // Shown as tap-to-call links. Display format is kept as written.

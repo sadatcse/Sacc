@@ -51,14 +51,6 @@ export const technologies = [
   { icon: FaEye, label: 'Computer Vision' },
 ];
 
-export const projects = [
-  { title: 'Smart Home Automation', image: '/projects/smart-home-automation.jpg' },
-  { title: 'AI-Powered Chatbot', image: '/projects/ai-chatbot.jpg' },
-  { title: 'E-Commerce Web App', image: '/projects/ecommerce-web-app.jpg' },
-  { title: 'Robot Arm Controller', image: '/projects/robot-arm-controller.jpg' },
-  { title: 'Traffic Sign Detection', image: '/projects/traffic-sign-detection.jpg' },
-];
-
 export const alumniText =
   'Our strong alumni network supports students through mentorship, career guidance and real-world exposure.';
 

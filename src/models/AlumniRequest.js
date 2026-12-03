@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { formatStudentId } from '../lib/student-id.js';
 
 export const ALUMNI_REQUEST_STATUSES = ['pending', 'approved', 'rejected'];
 
@@ -10,7 +11,7 @@ const AlumniRequestSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     name: { type: String, trim: true, default: '', maxlength: 120 },
     email: { type: String, trim: true, lowercase: true, default: '', maxlength: 160 },
-    studentId: { type: String, trim: true, default: '', maxlength: 40 },
+    studentId: { type: String, set: formatStudentId, trim: true, default: '', maxlength: 40 },
     department: { type: String, trim: true, default: '', maxlength: 120 },
     batch: { type: String, trim: true, default: '', maxlength: 40 },
     shift: { type: String, enum: ['day', 'evening', ''], default: '' },

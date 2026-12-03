@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { formatStudentId } from '../lib/student-id.js';
 
 // A certificate given to a student executive for serving on one year's committee
 // (Dashboard → Certificates). One per person per year. The recipient and the signing faculty advisors
@@ -6,7 +7,7 @@ import mongoose from 'mongoose';
 // "Update" re-copies them. PDF: /api/certificates/pdf/<code> · verify page: /certificates/<code>
 const PersonSnapshot = {
   name: { type: String, trim: true, default: '' },
-  studentId: { type: String, trim: true, default: '' },
+  studentId: { type: String, set: formatStudentId, trim: true, default: '' },
   batch: { type: String, trim: true, default: '' },
   department: { type: String, trim: true, default: '' },
   shift: { type: String, trim: true, default: '' },

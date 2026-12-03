@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { formatStudentId } from '../lib/student-id.js';
 import { LinksSchema } from './shared.js';
 
 export const PERSON_KINDS = ['student', 'faculty'];
@@ -15,7 +16,7 @@ const ExecutiveSchema = new mongoose.Schema(
     name: { type: String, required: [true, 'Name is required'], trim: true, maxlength: 120 },
     photo: { type: String, trim: true, default: '' },
     kind: { type: String, enum: PERSON_KINDS, default: 'student' },
-    studentId: { type: String, trim: true, default: '', maxlength: 40 },
+    studentId: { type: String, set: formatStudentId, trim: true, default: '', maxlength: 40 },
     batch: { type: String, trim: true, default: '', maxlength: 40 }, // e.g. 'CSE 22'
     department: { type: String, trim: true, default: '', maxlength: 120 },
     shift: { type: String, enum: [...SHIFTS, ''], default: '' }, // Day / Evening program (students)

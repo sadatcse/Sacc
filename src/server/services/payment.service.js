@@ -13,6 +13,7 @@ import { assertId, notFound, str, toPlain } from '@/server/validate';
 import { escapeRegex } from '@/lib/utils';
 import { siteConfig } from '@/config/site';
 import { sendDonationReminder } from '@/server/services/mail.service';
+import { studentIdSearch } from '@/lib/student-id';
 
 const TYPES = PAYMENT_TYPES.map((t) => t.value);
 const STATUSES = PAYMENT_STATUSES.map((s) => s.value);
@@ -134,7 +135,7 @@ export async function listPayments({ type, status, search, application } = {}) {
   }
   if (search) {
     const re = new RegExp(escapeRegex(str(search, 80)), 'i');
-    filter.$or = [{ name: re }, { email: re }, { phone: re }, { studentId: re }, { transactionId: re }, { paidFrom: re }];
+    filter.$or = [{ name: re }, { email: re }, { phone: re }, { studentId: re }, ...studentIdSearch(search), { transactionId: re }, { paidFrom: re }];
   }
   const [rows, totals] = await Promise.all([
     Payment.find(filter).sort({ paidAt: -1, createdAt: -1 }).limit(3000).populate('reviewedBy recordedBy', 'name').lean(),

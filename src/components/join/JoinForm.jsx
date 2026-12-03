@@ -158,7 +158,7 @@ export default function JoinForm({ settings, methods = [] }) {
         <section>
           <h2 className="mb-4 text-sm font-bold uppercase tracking-widest text-orange-600 dark:text-orange-400">Academic details</h2>
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Student ID" icon={FaIdCard} name="studentId"><TextInput name="studentId" placeholder="Enter your student ID" /></Field>
+            <Field label="Student ID" icon={FaIdCard} name="studentId"><TextInput name="studentId" placeholder="e.g. 241-0043-006" /></Field>
             <Field label="Department" icon={FaUniversity} name="department"><TextInput name="department" defaultValue="Computer Science & Engineering" /></Field>
             <Field label="Batch" icon={FaUsers} name="batch"><TextInput name="batch" placeholder="e.g. CSE 24" /></Field>
             <Field label="Shift" icon={FaSun} name="shift"><SelectInput name="shift" placeholder="Day or Evening" options={SHIFT_OPTIONS} /></Field>

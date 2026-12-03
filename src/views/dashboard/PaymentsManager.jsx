@@ -23,6 +23,7 @@ import Alert from '@/components/ui/Alert';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Textarea } from '@/components/forms/FormField';
+import { formatStudentId, studentIdMatches } from '@/lib/student-id';
 
 const TYPE = Object.fromEntries(PAYMENT_TYPES.map((t) => [t.value, t]));
 const STATUS = Object.fromEntries(PAYMENT_STATUSES.map((s) => [s.value, s]));
@@ -30,7 +31,7 @@ const bdt = (n) => `${Number(n || 0).toLocaleString('en-US')} BDT`;
 
 const exportColumns = (METHOD) => [
   ['Date', (p) => formatDate(p.paidAt)], ['Type', (p) => TYPE[p.type]?.label], ['Status', (p) => STATUS[p.status]?.label],
-  ['Name', (p) => p.name], ['Student ID', (p) => p.studentId], ['Batch', (p) => p.batch], ['Email', (p) => p.email], ['Phone', (p) => p.phone],
+  ['Name', (p) => p.name], ['Student ID', (p) => formatStudentId(p.studentId)], ['Batch', (p) => p.batch], ['Email', (p) => p.email], ['Phone', (p) => p.phone],
   ['Amount (BDT)', (p) => Number(p.amount) || 0], ['Years', (p) => p.years || ''], ['Method', (p) => METHOD(p.method)],
   ['Paid from', (p) => p.paidFrom], ['Transaction ID', (p) => p.transactionId],
   ['Period', (p) => (p.periodEnd ? `${formatDate(p.periodStart)} – ${formatDate(p.periodEnd)}` : '')],
@@ -152,7 +153,7 @@ function PaymentDetail({ payment, methodName, onUpdated, onDeleted, onClose }) {
           <Row label="Status"><Badge color={STATUS[payment.status]?.color}>{STATUS[payment.status]?.label}</Badge></Row>
           <Row label="Paid by">
             {payment.name}
-            {payment.studentId && <span className="block text-xs text-subtle">ID {payment.studentId}{payment.batch && ` · ${payment.batch}`}</span>}
+            {payment.studentId && <span className="block text-xs text-subtle">ID {formatStudentId(payment.studentId)}{payment.batch && ` · ${payment.batch}`}</span>}
           </Row>
           <Row label="Contact">{[payment.email, payment.phone].filter(Boolean).join(' · ')}</Row>
           <Row label="Amount">{bdt(payment.amount)}{payment.years > 0 && ` for ${payment.years} year${payment.years > 1 ? 's' : ''}`}</Row>
@@ -193,7 +194,7 @@ function recordFields(values, members, renewFee, methods) {
     { name: 'paidAt', label: 'Date received', type: 'date' },
     ...(values.type === 'renewal'
       ? [
-          { name: 'application', label: 'Member', type: 'select', required: true, full: true, options: [{ value: '', label: members ? 'Choose a member…' : 'Loading…' }, ...(members || []).map((m) => ({ value: m._id, label: `${m.name} · ${m.studentId} · ${m.batch}` }))] },
+          { name: 'application', label: 'Member', type: 'select', required: true, full: true, options: [{ value: '', label: members ? 'Choose a member…' : 'Loading…' }, ...(members || []).map((m) => ({ value: m._id, label: `${m.name} · ${formatStudentId(m.studentId)} · ${m.batch}` }))] },
           { name: 'years', label: 'Renew for', type: 'select', options: RENEW_YEARS.map((y) => ({ value: String(y), label: `${y} year${y > 1 ? 's' : ''} (${bdt(renewFee * y)})` })) },
           { name: 'amount', label: 'Amount received (BDT)', type: 'number', placeholder: String(renewFee * Number(values.years || 1)), help: 'Leave empty to use the renewal fee.' },
         ]
@@ -229,7 +230,7 @@ export default function PaymentsManager() {
       (p) =>
         (type === 'all' || p.type === type) &&
         (status === 'all' || p.status === status) &&
-        (!q || [p.name, p.email, p.phone, p.studentId, p.transactionId, p.paidFrom].some((f) => f?.toLowerCase().includes(q)))
+        (!q || studentIdMatches(p.studentId, q) || [p.name, p.email, p.phone, p.studentId, p.transactionId, p.paidFrom].some((f) => f?.toLowerCase().includes(q)))
     );
   }, [rows, search, type, status]);
   const { page, setPage, pageCount, pageItems } = usePagination(filtered, 20);
@@ -258,7 +259,7 @@ export default function PaymentsManager() {
       render: (p) => (
         <div>
           <p className={p.status === 'pending' ? 'font-semibold text-ink' : 'text-ink'}>{p.name || '—'}</p>
-          <p className="text-xs text-subtle">{[p.studentId, p.batch, p.email].filter(Boolean).join(' · ')}</p>
+          <p className="text-xs text-subtle">{[formatStudentId(p.studentId), p.batch, p.email].filter(Boolean).join(' · ')}</p>
         </div>
       ),
     },

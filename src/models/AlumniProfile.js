@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { formatStudentId } from '../lib/student-id.js';
 import { LinksSchema } from './shared.js';
 
 export const ALUMNI_SHIFTS = ['day', 'evening'];
@@ -39,7 +40,7 @@ const AlumniProfileSchema = new mongoose.Schema(
     photo: { type: String, trim: true, default: '' },
 
     // University record
-    studentId: { type: String, trim: true, default: '', maxlength: 40 },
+    studentId: { type: String, set: formatStudentId, trim: true, default: '', maxlength: 40 },
     department: { type: String, trim: true, default: '', maxlength: 120 },
     degree: { type: String, trim: true, default: '', maxlength: 120 }, // e.g. 'B.Sc. in CSE'
     batch: { type: String, trim: true, default: '', maxlength: 40 }, // e.g. 'CSE 19'

@@ -53,7 +53,7 @@ function withDetails(a, i) {
   const first = a.name.split(' ')[0];
   return {
     ...a,
-    studentId: `${year}1000${String(100 + i).slice(-3)}`,
+    studentId: `${year}1-0043-${String(100 + i).slice(-3)}`,
     department: 'Computer Science & Engineering',
     degree: 'B.Sc. in Computer Science & Engineering',
     shift: i % 3 === 2 ? 'evening' : 'day',

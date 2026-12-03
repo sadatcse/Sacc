@@ -16,6 +16,7 @@ import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import { formatStudentId } from '@/lib/student-id';
 
 // Same fields alumni edit themselves (src/config/profiles.js), plus admin-only ones
 const FIELDS = [
@@ -68,7 +69,7 @@ function AlumniRequests({ onApproved }) {
                 {r.name} <span className="font-normal text-subtle">· {r.email}</span>
               </p>
               <p className="mt-0.5 text-sm text-muted">
-                ID {r.studentId} · {r.batch}{r.shift && ` (${r.shift})`} · graduated {r.graduationYear}
+                ID {formatStudentId(r.studentId)} · {r.batch}{r.shift && ` (${r.shift})`} · graduated {r.graduationYear}
                 {(r.jobTitle || r.company) && ` · now ${[r.jobTitle, r.company].filter(Boolean).join(' @ ')}`}
               </p>
               {r.note && <p className="mt-1 text-sm italic text-body">“{r.note}”</p>}

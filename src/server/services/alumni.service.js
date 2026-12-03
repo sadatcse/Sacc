@@ -6,6 +6,7 @@ import '@/models/User'; // registers the model for populate('user')
 import { HttpError } from '@/server/http';
 import { assertId, clean, links as cleanLinks, notFound, str, toPlain } from '@/server/validate';
 import { escapeRegex } from '@/lib/utils';
+import { studentIdSearch } from '@/lib/student-id';
 
 // Fields an admin may set (alumni edit their own via src/config/profiles.js)
 const FIELDS = {
@@ -104,7 +105,7 @@ export async function listAlumni({ approved, search } = {}) {
   if (approved === 'no') filter.approved = false;
   if (search) {
     const re = new RegExp(escapeRegex(search), 'i');
-    filter.$or = [{ name: re }, { company: re }, { jobTitle: re }, { batch: re }, { studentId: re }];
+    filter.$or = [{ name: re }, { company: re }, { jobTitle: re }, { batch: re }, { studentId: re }, ...studentIdSearch(search)];
   }
   const rows = await AlumniProfile.find(filter).sort({ approved: 1, name: 1 }).populate('user', 'email status').lean();
   return toPlain(rows);

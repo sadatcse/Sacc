@@ -14,6 +14,7 @@ import { str } from '@/server/validate';
 import { encodeImage } from '@/lib/image-encode';
 import { UPLOAD_DIR } from '@/lib/upload-dir';
 import { uploadBuffer } from '@/server/services/drive.service';
+import { cloudinaryEnabled, uploadImageBuffer } from '@/server/services/cloudinary.service';
 
 export { UPLOAD_DIR };
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // before re-encoding
@@ -23,6 +24,7 @@ export const UPLOAD_FOLDERS = {
   news: 2000,
   about: 2000,
   general: 2000,
+  projects: 1600,
   executives: 1000,
   alumni: 1000,
   profiles: 1000,
@@ -53,6 +55,16 @@ export async function storeImage(buffer, { folder = 'general', target = 'local',
     const base = str(name, 100).replace(/\.[^.]+$/, '') || `${folder}-photo`;
     const file = await uploadBuffer({ data: encoded.data, name: `${base}${encoded.ext}`, mimeType: encoded.contentType, folder: folder === 'news' ? 'news' : 'general', kind: 'image', width: encoded.width, height: encoded.height, userId });
     return { url: file.src, width: encoded.width, height: encoded.height, size: encoded.data.length, provider: 'drive', driveId: file.id };
+  }
+  // CLOUDINARY_URL set → "This website" uploads go to Cloudinary, not the server's disk (cloudinary.service.js)
+  if (cloudinaryEnabled()) {
+    try {
+      const up = await uploadImageBuffer(encoded.data, { folder });
+      return { url: up.url, width: up.width || encoded.width, height: up.height || encoded.height, size: up.size || encoded.data.length, provider: 'cloudinary', publicId: up.publicId };
+    } catch (error) {
+      console.error('Cloudinary upload failed:', error?.message || error);
+      throw new HttpError(502, 'Could not save the image to Cloudinary. Please try again.');
+    }
   }
   const { file, url } = await newUploadPath(folder, encoded.ext);
   await fs.writeFile(file, encoded.data);

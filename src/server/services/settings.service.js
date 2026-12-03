@@ -49,6 +49,18 @@ export const DEFAULTS = {
       { year: '2026', title: 'CSE Championship — Season 2', text: 'Organized cricket, football, chess, carrom and chair sitting for the whole department.' },
     ],
   },
+  // Home page "Project Showcase" cards (Dashboard → Project Showcase)
+  projects: {
+    show: true,
+    title: 'Project Showcase',
+    items: [
+      { title: 'Smart Home Automation', image: '/projects/smart-home-automation.jpg', link: '' },
+      { title: 'AI-Powered Chatbot', image: '/projects/ai-chatbot.jpg', link: '' },
+      { title: 'E-Commerce Web App', image: '/projects/ecommerce-web-app.jpg', link: '' },
+      { title: 'Robot Arm Controller', image: '/projects/robot-arm-controller.jpg', link: '' },
+      { title: 'Traffic Sign Detection', image: '/projects/traffic-sign-detection.jpg', link: '' },
+    ],
+  },
   // Contact details shown on /contact, the home page, the footer, legal pages and emails (Settings → Contact details)
   contact: {
     email: siteConfig.contact.email,
@@ -164,6 +176,8 @@ const rows = (value, max, shape) =>
     .map((row) => Object.fromEntries(Object.entries(shape).map(([k, len]) => [k, str(row?.[k], len)])))
     .filter((row) => Object.values(row).some(Boolean));
 
+export const MAX_PROJECTS = 20;
+const SITE_PATH = /^\/(?!\/)[^\s]*$/; // a page / file on this site: /news/…, /projects/…
 const HTTP_URL = /^https:\/\/[^\s]+$|^http:\/\/[^\s]+$/i;
 // Only Google Maps may be embedded in the iframe on /contact
 const MAP_EMBED = /^https:\/\/(www\.)?google\.[a-z.]+\/maps\/embed\?|^https:\/\/maps\.google\.[a-z.]+\/maps\?/i;
@@ -263,6 +277,18 @@ const CLEANERS = {
     stats: rows(input.stats, 8, { value: 20, label: 60 }),
     timeline: rows(input.timeline, 40, { year: 10, title: 120, text: 600, link: 600 }).map(timelineLink),
   }),
+  projects: (input) => {
+    const items = rows(input.items, MAX_PROJECTS, { title: 120, image: 600, link: 600 });
+    for (const item of items) {
+      if (!item.title) throw new HttpError(400, 'Every project needs a title.');
+      if (!item.image) throw new HttpError(400, `"${item.title}": add a photo.`);
+      if (!SITE_PATH.test(item.image) && !HTTP_URL.test(item.image)) throw new HttpError(400, `"${item.title}": the photo must be an uploaded image or a https:// link.`);
+      if (item.link && !SITE_PATH.test(item.link) && !HTTP_URL.test(item.link)) {
+        throw new HttpError(400, `"${item.title}": the link must start with / (a page on this site) or https://`);
+      }
+    }
+    return { show: input.show !== false && input.show !== 'false', title: str(input.title, 80) || DEFAULTS.projects.title, items };
+  },
   certificate: (input) => {
     const data = {
       title: str(input.title, 80),
@@ -334,6 +360,15 @@ export async function getContactInfo() {
     return await getCachedSetting('contact');
   } catch {
     return toPlain(DEFAULTS.contact);
+  }
+}
+
+// Home page Project Showcase (cached 60 s; falls back to the defaults if the database is down)
+export async function getProjectShowcase() {
+  try {
+    return await getCachedSetting('projects');
+  } catch {
+    return toPlain(DEFAULTS.projects);
   }
 }
 

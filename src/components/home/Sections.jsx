@@ -7,12 +7,12 @@ import { siteConfig } from '@/config/site';
 import { getClubContacts, getCommittee, getLatestYear } from '@/server/services/executive.service';
 import { getGalleryPhotos } from '@/server/services/gallery.service';
 import { getHomeFeed } from '@/server/services/news.service';
-import { getContactInfo } from '@/server/services/settings.service';
+import { getContactInfo, getProjectShowcase } from '@/server/services/settings.service';
 import { newsCategories, UPCOMING } from '@/data/news-categories';
 import { formatCalendarDate, formatPhone } from '@/lib/utils';
 import { thumb } from '@/lib/thumbs';
 import {
-  about, whatWeDo, technologies, projects, alumniText, exploreCse,
+  about, whatWeDo, technologies, alumniText, exploreCse,
 } from '@/data/home';
 import { Counter, Reveal, Stagger, StaggerItem } from './motion';
 import { CoverImage, DateBadge, HomeButton, HomeHeading, HomeSection, IconBadge, Panel } from './ui';
@@ -82,7 +82,10 @@ export function WhatWeDoSection() {
   );
 }
 
-export function TechAndProjectsSection() {
+// Project Showcase cards come from Dashboard → Project Showcase (Setting 'projects')
+export async function TechAndProjectsSection() {
+  const showcase = await getProjectShowcase();
+  const projects = showcase.show ? showcase.items || [] : [];
   return (
     <HomeSection className="bg-canvas">
       <HomeHeading>Technology Beyond Boundaries</HomeHeading>
@@ -95,17 +98,31 @@ export function TechAndProjectsSection() {
         ))}
       </Stagger>
 
-      <HomeHeading className="mt-20">Project Showcase</HomeHeading>
-      <Stagger className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
-        {projects.map((project) => (
-          <StaggerItem key={project.title}>
-            <Panel className="overflow-hidden">
-              <CoverImage src={project.image} alt={project.title} sizes="(min-width: 1024px) 20vw, 50vw" className="aspect-[4/3]" />
-              <p className="p-3 text-center text-sm font-medium text-ink-2">{project.title}</p>
-            </Panel>
-          </StaggerItem>
-        ))}
-      </Stagger>
+      {projects.length > 0 && (
+        <>
+          <HomeHeading className="mt-20">{showcase.title || 'Project Showcase'}</HomeHeading>
+          <Stagger className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
+            {projects.map((project, i) => {
+              const card = (
+                <Panel className={`h-full overflow-hidden${project.link ? ' transition-colors group-hover:border-orange-500/60' : ''}`}>
+                  <CoverImage src={project.image} alt={project.title} sizes="(min-width: 1024px) 20vw, 50vw" className="aspect-[4/3]" />
+                  <p className={`p-3 text-center text-sm font-medium text-ink-2${project.link ? ' transition-colors group-hover:text-orange-600 dark:group-hover:text-orange-400' : ''}`}>{project.title}</p>
+                </Panel>
+              );
+              const external = /^https?:/i.test(project.link || '');
+              return (
+                <StaggerItem key={`${i}-${project.title}`}>
+                  {!project.link ? card : external ? (
+                    <a href={project.link} target="_blank" rel="noopener noreferrer" className="group block h-full">{card}</a>
+                  ) : (
+                    <Link href={project.link} className="group block h-full">{card}</Link>
+                  )}
+                </StaggerItem>
+              );
+            })}
+          </Stagger>
+        </>
+      )}
     </HomeSection>
   );
 }

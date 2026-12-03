@@ -18,6 +18,7 @@ import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import { formatStudentId } from '@/lib/student-id';
 
 const ROLE_COLORS = { admin: 'red', student: 'blue', alumni: 'amber' };
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
@@ -108,7 +109,7 @@ export default function UsersManager() {
           <p className="text-xs text-subtle">{u.email}</p>
           {u.signup && (
             <p className="mt-1 text-xs text-muted">
-              {[u.signup.studentId && `ID ${u.signup.studentId}`, u.signup.batch, u.signup.designation, u.signup.department].filter(Boolean).join(' · ')}
+              {[u.signup.studentId && `ID ${formatStudentId(u.signup.studentId)}`, u.signup.batch, u.signup.designation, u.signup.department].filter(Boolean).join(' · ')}
             </p>
           )}
           <p className="mt-1 flex gap-3 text-xs">

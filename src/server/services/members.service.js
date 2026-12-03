@@ -10,6 +10,7 @@ import { HttpError } from '@/server/http';
 import { escapeRegex } from '@/lib/utils';
 import { str } from '@/server/validate';
 import { membershipPeriod } from '@/lib/membership';
+import { studentIdSearch } from '@/lib/student-id';
 
 // The viewer's rights: admins see all; students must be approved members themselves
 export async function viewerFor(session) {
@@ -26,7 +27,7 @@ export async function listMembers({ batch, gender, search } = {}, viewer) {
   if (['male', 'female'].includes(gender)) filter.gender = gender;
   if (search) {
     const re = new RegExp(escapeRegex(str(search, 80)), 'i');
-    filter.$or = [{ firstName: re }, { lastName: re }, { studentId: re }, { department: re }];
+    filter.$or = [{ firstName: re }, { lastName: re }, { studentId: re }, ...studentIdSearch(search), { department: re }];
   }
   const [rows, batches, totals] = await Promise.all([
     MembershipApplication.find(filter)

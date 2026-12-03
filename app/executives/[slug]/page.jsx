@@ -10,6 +10,7 @@ import SocialLinks from '@/components/ui/SocialLinks';
 import { initials } from '@/components/executives/ExecutiveCard';
 import RoleIcon from '@/components/executives/RoleIcon';
 import { Counter, MotionRoot, Reveal, Stagger, StaggerItem } from '@/components/home/motion';
+import { formatStudentId } from '@/lib/student-id';
 
 // Reads MongoDB on every request so dashboard edits show up immediately
 export const dynamic = 'force-dynamic';
@@ -50,7 +51,7 @@ export default async function Page({ params, searchParams }) {
   const details = (
     isFaculty
       ? [person.designation, person.department ? `Department of ${person.department.replace(/^Department of /, '')}` : 'Faculty']
-      : [person.department, person.batch && `Batch ${person.batch}`, person.shift && `${person.shift === 'day' ? 'Day' : 'Evening'} shift`, person.studentId && `ID ${person.studentId}`]
+      : [person.department, person.batch && `Batch ${person.batch}`, person.shift && `${person.shift === 'day' ? 'Day' : 'Evening'} shift`, person.studentId && `ID ${formatStudentId(person.studentId)}`]
   ).filter(Boolean);
   if (!details.length) details.push('University of South Asia');
   // Faculty contact details shown in a card under the header

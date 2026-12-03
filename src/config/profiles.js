@@ -12,7 +12,7 @@ export const PROFILE_CONFIG = {
   student: {
     title: 'Student Profile',
     fields: [
-      { name: 'studentId', label: 'Student ID', type: 'text', placeholder: '221000101' },
+      { name: 'studentId', label: 'Student ID', type: 'text', placeholder: '221-0043-101' },
       { name: 'department', label: 'Department', type: 'text' },
       { name: 'batch', label: 'Batch', type: 'text', placeholder: 'CSE 22' },
       { name: 'semester', label: 'Semester', type: 'text', placeholder: 'Spring 2026' },
@@ -40,7 +40,7 @@ export const PROFILE_CONFIG = {
     title: 'Alumni Profile',
     fields: [
       { type: 'heading', label: 'At the university' },
-      { name: 'studentId', label: 'Student ID', type: 'text', placeholder: '191000101' },
+      { name: 'studentId', label: 'Student ID', type: 'text', placeholder: '191-0043-101' },
       { name: 'department', label: 'Department', type: 'text', placeholder: 'Computer Science & Engineering' },
       { name: 'degree', label: 'Degree', type: 'text', placeholder: 'B.Sc. in CSE' },
       { name: 'batch', label: 'Batch', type: 'text', placeholder: 'CSE 19' },

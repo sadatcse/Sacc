@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { formatStudentId } from '../lib/student-id.js';
 
 // Money received by the club (Dashboard → Payments):
 //   membership → the joining fee paid with the /join application (recorded when the application is approved)
@@ -18,7 +19,7 @@ const PaymentSchema = new mongoose.Schema(
     name: { type: String, trim: true, default: '', maxlength: 120 },
     email: { type: String, trim: true, lowercase: true, default: '', maxlength: 160 },
     phone: { type: String, trim: true, default: '', maxlength: 30 },
-    studentId: { type: String, trim: true, default: '', maxlength: 40 },
+    studentId: { type: String, set: formatStudentId, trim: true, default: '', maxlength: 40 },
     batch: { type: String, trim: true, default: '', maxlength: 40 },
     amount: { type: Number, required: true, min: 0 },
     years: { type: Number, default: 0, min: 0, max: 3 }, // renewals

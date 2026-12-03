@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { formatStudentId } from '../lib/student-id.js';
 
 // A club membership application from /join. New applications are 'draft' until an admin
 // approves or rejects them in Dashboard → Membership. The photo is stored in the document
@@ -10,7 +11,7 @@ const MembershipApplicationSchema = new mongoose.Schema(
     personalEmail: { type: String, required: true, trim: true, lowercase: true, maxlength: 160 },
     phone: { type: String, required: true, trim: true, maxlength: 30 }, // WhatsApp
     backupPhone: { type: String, trim: true, default: '', maxlength: 30 },
-    studentId: { type: String, required: true, trim: true, maxlength: 40, index: true },
+    studentId: { type: String, set: formatStudentId, required: true, trim: true, maxlength: 40, index: true },
     department: { type: String, required: true, trim: true, maxlength: 120 },
     batch: { type: String, required: true, trim: true, maxlength: 40 },
     shift: { type: String, enum: ['day', 'evening'], required: true },

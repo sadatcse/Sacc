@@ -13,18 +13,41 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const optimizeImages = args.includes('--optimize-images');
-const siteUrl = (args.find((a) => !a.startsWith('--')) || 'https://cdc.multisports.com.bd').replace(/\/+$/, '');
+// Site address: the command-line argument, else NEXT_PUBLIC_SITE_URL from the environment or the .env files
+// (same order as Next.js: .env.production.local → .env.local → .env.production → .env)
+function envSiteUrl() {
+  if (process.env.NEXT_PUBLIC_SITE_URL) return { url: process.env.NEXT_PUBLIC_SITE_URL, from: 'environment' };
+  for (const name of ['.env.production.local', '.env.local', '.env.production', '.env']) {
+    const file = path.join(root, name);
+    if (!fs.existsSync(file)) continue;
+    const url = parseEnv(fs.readFileSync(file, 'utf8')).NEXT_PUBLIC_SITE_URL;
+    if (url) return { url, from: name };
+  }
+  return null;
+}
+const argUrl = args.find((a) => !a.startsWith('--'));
+const found = argUrl ? { url: argUrl, from: 'command line' } : envSiteUrl();
+if (!found || !/^https?:\/\/[^\s/]+/i.test(found.url.trim())) {
+  console.error(
+    found
+      ? `✖ NEXT_PUBLIC_SITE_URL (${found.from}) is not a web address: ${found.url}`
+      : '✖ Set NEXT_PUBLIC_SITE_URL in .env (e.g. NEXT_PUBLIC_SITE_URL=https://example.com) or run: npm run build:cpanel-npm -- https://example.com'
+  );
+  process.exit(1);
+}
+const siteUrl = found.url.trim().replace(/\/+$/, '');
 const out = path.join(root, 'cpanel-npm-build');
 const zip = path.join(root, 'usacc-cpanel-npm.tar.gz');
 
 const step = (msg) => console.log(`\n▸ ${msg}`);
 const copy = (from, to) => fs.cpSync(from, to, { recursive: true, dereference: true });
 
-step(`Building for ${siteUrl}${optimizeImages ? '' : ' (photos served as uploaded)'}`);
+step(`Building for ${siteUrl} (from ${found.from})${optimizeImages ? '' : ' (photos served as uploaded)'}`);
 execSync('npx next build', {
   cwd: root,
   stdio: 'inherit',

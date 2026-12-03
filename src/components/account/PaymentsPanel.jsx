@@ -12,6 +12,7 @@ import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
 import Skeleton from '@/components/ui/Skeleton';
 import { Input, Select, Textarea } from '@/components/forms/FormField';
+import { formatStudentId } from '@/lib/student-id';
 
 const TYPE = Object.fromEntries(PAYMENT_TYPES.map((t) => [t.value, t]));
 const STATUS = Object.fromEntries(PAYMENT_STATUSES.map((s) => [s.value, s]));
@@ -99,7 +100,7 @@ function MembershipCard({ membership, pendingRenewal }) {
             {expired ? 'Membership expired' : 'Active member'}
           </p>
           <p className="mt-1 text-sm text-muted">
-            {membership.name} · ID {membership.studentId} · {membership.batch}
+            {membership.name} · ID {formatStudentId(membership.studentId)} · {membership.batch}
           </p>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">

@@ -22,6 +22,7 @@ import Alert from '@/components/ui/Alert';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Textarea } from '@/components/forms/FormField';
+import { formatStudentId, studentIdMatches } from '@/lib/student-id';
 
 const STATUS = Object.fromEntries(APPLICATION_STATUSES.map((s) => [s.value, s]));
 const SHIFT_LABELS = Object.fromEntries(SHIFT_OPTIONS.map((s) => [s.value, s.label]));
@@ -39,7 +40,7 @@ const SETTINGS_FIELDS = [
 
 const csvColumns = (methodName) => [
   ['Submitted', (a) => formatDate(a.createdAt, true)], ['Status', (a) => a.status], ['First name', (a) => a.firstName], ['Last name', (a) => a.lastName],
-  ['Student ID', (a) => a.studentId], ['Department', (a) => a.department], ['Batch', (a) => a.batch], ['Shift', (a) => SHIFT_LABELS[a.shift]], ['Gender', (a) => a.gender],
+  ['Student ID', (a) => formatStudentId(a.studentId)], ['Department', (a) => a.department], ['Batch', (a) => a.batch], ['Shift', (a) => SHIFT_LABELS[a.shift]], ['Gender', (a) => a.gender],
   ['Email', (a) => a.personalEmail], ['Phone', (a) => a.phone], ['Backup phone', (a) => a.backupPhone],
   ['T-shirt', (a) => a.tshirtSize], ['Blood group', (a) => a.bloodGroup], ['Facebook', (a) => a.facebook], ['Payment', (a) => methodName(a.paymentMethod)],
   ['Paid from', (a) => a.paymentFrom], ['Transaction ID', (a) => a.transactionId], ['Amount', (a) => a.amount], ['Soft skills', (a) => a.softSkills.join('; ')],
@@ -158,7 +159,7 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
           </div>
           <div>
             <dl className="divide-y divide-line/5">
-              <Row label="Student ID">{app.studentId}</Row>
+              <Row label="Student ID">{formatStudentId(app.studentId)}</Row>
               <Row label="Department">{app.department}</Row>
               <Row label="Batch / Shift">{[app.batch, SHIFT_LABELS[app.shift]].filter(Boolean).join(' · ')}</Row>
               <Row label="Gender">
@@ -254,7 +255,7 @@ export default function MembershipManager() {
         (shift === 'all' || a.shift === shift) &&
         (gender === 'all' || (a.gender || '') === (gender === 'unset' ? '' : gender)) &&
         (batch === 'all' || a.batch === batch) &&
-        (!q || [fullName(a), a.studentId, a.batch, a.phone, a.personalEmail, a.transactionId].some((f) => f?.toLowerCase().includes(q)))
+        (!q || studentIdMatches(a.studentId, q) || [fullName(a), a.studentId, a.batch, a.phone, a.personalEmail, a.transactionId].some((f) => f?.toLowerCase().includes(q)))
     );
   }, [apps, search, status, shift, gender, batch]);
   const { page, setPage, pageCount, pageItems } = usePagination(filtered, 15);
@@ -281,7 +282,7 @@ export default function MembershipManager() {
         </div>
       ),
     },
-    { key: 'studentId', header: 'Student ID', className: 'font-mono text-xs' },
+    { key: 'studentId', header: 'Student ID', render: (a) => formatStudentId(a.studentId), className: 'whitespace-nowrap font-mono text-xs' },
     { key: 'batch', header: 'Batch · Shift', render: (a) => `${a.batch} · ${SHIFT_LABELS[a.shift] || ''}`, className: 'whitespace-nowrap' },
     {
       key: 'payment',

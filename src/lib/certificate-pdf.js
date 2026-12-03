@@ -10,6 +10,7 @@ import path from 'node:path';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import QRCode from 'qrcode';
 import { formatCalendarDate } from '@/lib/utils';
+import { formatStudentId } from '@/lib/student-id';
 
 const W = 841.89;
 const H = 595.28;
@@ -165,13 +166,13 @@ async function drawCertificate(pdf, assets, { certificate: c, template, signatur
   centered(page, c.recipient.name, { y: H - 268, font: font.serifBoldItalic, size: 38, maxWidth: 600 });
   page.drawLine({ start: { x: W / 2 - 230, y: H - 280 }, end: { x: W / 2 + 230, y: H - 280 }, thickness: 1, color: ORANGE });
   const r = c.recipient;
-  const details = detailsText ?? [r.studentId && `ID: ${r.studentId}`, r.batch && `Batch: ${r.batch}`, r.department].filter(Boolean).join('   |   ');
+  const details = detailsText ?? [r.studentId && `ID: ${formatStudentId(r.studentId)}`, r.batch && `Batch: ${r.batch}`, r.department].filter(Boolean).join('   |   ');
   centered(page, details, { y: H - 296, font: font.sans, size: 10, color: MUTED });
 
   // Main text
   const vars = {
     name: r.name, role: c.role, year: String(c.year), club: template.organization || club,
-    batch: r.batch, department: r.department, studentId: r.studentId,
+    batch: r.batch, department: r.department, studentId: formatStudentId(r.studentId),
   };
   const body = pdfSafe(filledBody ?? fillTemplate(template.body, vars));
   let size = 14;

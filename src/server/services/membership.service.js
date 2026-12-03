@@ -15,6 +15,7 @@ import { MEMBERSHIP_TERM_YEARS } from '@/config/membership';
 import { HttpError } from '@/server/http';
 import { assertId, notFound, str, toPlain } from '@/server/validate';
 import { escapeRegex } from '@/lib/utils';
+import { studentIdSearch } from '@/lib/student-id';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[\d\s-]{8,20}$/;
@@ -148,7 +149,7 @@ export async function listApplications({ status, search } = {}) {
   if (STATUS_VALUES.includes(status)) filter.status = status;
   if (search) {
     const re = new RegExp(escapeRegex(search), 'i');
-    filter.$or = [{ firstName: re }, { lastName: re }, { studentId: re }, { personalEmail: re }, { phone: re }, { transactionId: re }, { batch: re }];
+    filter.$or = [{ firstName: re }, { lastName: re }, { studentId: re }, ...studentIdSearch(search), { personalEmail: re }, { phone: re }, { transactionId: re }, { batch: re }];
   }
   const rows = await MembershipApplication.find(filter).sort({ createdAt: -1 }).limit(2000).populate('reviewedBy', 'name').lean();
   return toPlain(rows.map(withPeriod));

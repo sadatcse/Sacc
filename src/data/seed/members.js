@@ -8,7 +8,7 @@ const people = [
   ['Nusrat', 'Jahan', 'female', 'CSE 26', 'day', 'B+', 'test.female@usacc.edu.bd'],
   ['Arafat', 'Hossain', 'male', 'CSE 26', 'evening', 'O+'],
   ['Sumaiya', 'Akter', 'female', 'CSE 26', 'evening', 'AB+'],
-  ['Test', 'Student', 'male', 'CSE 24', 'day', 'O+', 'test.student@usacc.edu.bd', '241000555'],
+  ['Test', 'Student', 'male', 'CSE 24', 'day', 'O+', 'test.student@usacc.edu.bd', '241-0043-555'],
   ['Mehedi', 'Hasan', 'male', 'CSE 25', 'day', 'B+'],
   ['Farzana', 'Islam', 'female', 'CSE 25', 'day', 'A-'],
   ['Rifat', 'Ahmed', 'male', 'CSE 25', 'evening', 'O-'],
@@ -39,7 +39,7 @@ export const members = people.map(([firstName, lastName, gender, batch, shift, b
     batch,
     shift,
     bloodGroup,
-    studentId: id || `${year}1000${String(500 + i)}`,
+    studentId: id || `${year}1-0043-${String(500 + i)}`,
     department: 'Computer Science & Engineering',
     personalEmail: login || `${firstName}.${lastName}`.toLowerCase() + '@example.com',
     phone: `0170000${String(1100 + i)}`, // 01700-001100 … — test range

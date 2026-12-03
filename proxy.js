@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import { isMembersOnlyPath, safeRedirect } from '@/lib/redirect';
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-const ALLOWED_ORIGINS = [SITE_URL, 'http://localhost:3000', 'http://localhost:3001'];
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://sacc.southasiauni.ac.bd';
+// localhost origins only while developing (npm run dev)
+const ALLOWED_ORIGINS = [SITE_URL, ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000', 'http://localhost:3001'])];
 
 // Session payload ({ _id, email, name, role }) or null
 function readSession(token) {
