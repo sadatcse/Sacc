@@ -281,7 +281,7 @@ const site = () => siteConfig.url.replace(/\/$/, '');
 function pageOptions(cert, event, base, signatures) {
   const type = EVENT_CERT_TYPE[cert.type] || EVENT_CERT_TYPE.participant;
   const wording = wordingFor(event, cert.type);
-  const club = base.organization || siteConfig.name;
+  const club = base.organization || siteConfig.certificateName;
   const vars = {
     name: cert.recipient.name,
     event: event.title,
@@ -329,7 +329,7 @@ export async function renderEventBundle(eventId, { type } = {}) {
   const certs = await EventCertificate.find(filter).sort({ type: 1, 'recipient.name': 1 }).lean();
   if (!certs.length) throw new HttpError(404, 'No certificates to print yet.');
   const [base, signatures] = await Promise.all([getSetting('certificate'), signaturesFor(event)]);
-  const bytes = await certificatesPdf(certs.map((c) => pageOptions(c, event, base, signatures)), { title: `${event.title} - certificates`, club: base.organization || siteConfig.name });
+  const bytes = await certificatesPdf(certs.map((c) => pageOptions(c, event, base, signatures)), { title: `${event.title} - certificates`, club: base.organization || siteConfig.certificateName });
   const suffix = EVENT_CERT_TYPE[type] ? `-${type}s` : '';
   return { bytes, fileName: `${fileSafe(event.title)}${suffix}-certificates.pdf` };
 }

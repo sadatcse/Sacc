@@ -2,6 +2,8 @@
 export const siteConfig = {
   name: 'University of South Asia Computer Club',
   shortName: 'SACC',
+  // Club name printed on executive and event certificates (shown in capitals: SOUTH ASIA COMPUTER CLUB)
+  certificateName: 'South Asia Computer Club',
   tagline: 'Learn. Build. Lead.',
   // Used in the browser-tab / search-result title of the home page and in link previews
   slogan: 'Empowering Innovation Through Technology',

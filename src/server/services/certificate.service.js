@@ -260,7 +260,7 @@ export async function renderPdf(code, session) {
     certificate: cert,
     template,
     signatures,
-    club: siteConfig.name,
+    club: siteConfig.certificateName,
     verifyUrl: `${siteConfig.url.replace(/\/$/, '')}${verifyPath(cert.code)}`,
   });
   const fileName = `${pdfSafe(cert.recipient.name).replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'certificate'}-${cert.year}-certificate.pdf`;

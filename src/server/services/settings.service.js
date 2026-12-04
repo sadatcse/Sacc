@@ -89,7 +89,7 @@ export const DEFAULTS = {
   // Placeholders: {name} {role} {year} {club} {batch} {department} {studentId}
   certificate: {
     title: 'Certificate of Appreciation',
-    organization: siteConfig.name,
+    organization: siteConfig.certificateName,
     subtitle: 'Department of Computer Science & Engineering, University of South Asia',
     intro: 'This certificate is proudly presented to',
     body: 'for serving as {role} of the {club} Executive Committee {year}. We sincerely appreciate the leadership, dedication and hard work given to the club and its members.',
