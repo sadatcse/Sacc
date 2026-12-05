@@ -96,10 +96,10 @@ async function documentAssets(pdf) {
   const [sans, sansBold, serif, serifBold, serifItalic, serifBoldItalic] = await Promise.all(
     [StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.TimesRoman, StandardFonts.TimesRomanBold, StandardFonts.TimesRomanItalic, StandardFonts.TimesRomanBoldItalic].map((f) => pdf.embedFont(f))
   );
-  const [university, clubLogo] = await Promise.all(
-    ['university-logo.png', 'logo.png'].map(async (name) => embedImage(pdf, { data: await readPublicFile(name), contentType: 'image/png' }))
+  const [university, clubLogo, watermark] = await Promise.all(
+    ['university-logo.png', 'logo.png', 'certificate-watermark.png'].map(async (name) => embedImage(pdf, { data: await readPublicFile(name), contentType: 'image/png' }))
   );
-  return { font: { sans, sansBold, serif, serifBold, serifItalic, serifBoldItalic }, university, clubLogo, signatures: new Map() };
+  return { font: { sans, sansBold, serif, serifBold, serifItalic, serifBoldItalic }, university, clubLogo, watermark, signatures: new Map() };
 }
 
 async function signatureImage(pdf, assets, id, signature) {
@@ -134,7 +134,7 @@ export async function certificatesPdf(pages, { title, club }) {
 
 async function drawCertificate(pdf, assets, { certificate: c, template, signatures = {}, verifyUrl, club, body: filledBody, details: detailsText }) {
   const page = pdf.addPage([W, H]);
-  const { font, university, clubLogo } = assets;
+  const { font, university, clubLogo, watermark } = assets;
 
   // Paper, corner accents, double frame
   page.drawRectangle({ x: 0, y: 0, width: W, height: H, color: PAPER });
@@ -144,6 +144,13 @@ async function drawCertificate(pdf, assets, { certificate: c, template, signatur
   page.drawSvgPath('M0 0 L-54 0 L0 -54 Z', { x: W - 18, y: 18, color: RED });
   page.drawRectangle({ x: 18, y: 18, width: W - 36, height: H - 36, borderColor: ORANGE, borderWidth: 3 });
   page.drawRectangle({ x: 28, y: 28, width: W - 56, height: H - 56, borderColor: GOLD, borderWidth: 0.8 });
+
+  // Watermark: faint university symbol (public/certificate-watermark.png) in the middle, drawn before any text
+  if (watermark) {
+    const h = 270;
+    const w = (watermark.width / watermark.height) * h;
+    page.drawImage(watermark, { x: (W - w) / 2, y: (H - h) / 2 + 5, width: w, height: h, opacity: 0.08 });
+  }
 
   // Header: club logo (centre), university logo (top-right corner — the corner without an accent)
   if (clubLogo) {
