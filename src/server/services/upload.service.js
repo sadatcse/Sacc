@@ -12,6 +12,7 @@ import path from 'node:path';
 import { HttpError } from '@/server/http';
 import { str } from '@/server/validate';
 import { encodeImage } from '@/lib/image-encode';
+import { uploadPreset } from '@/lib/upload-presets';
 import { UPLOAD_DIR } from '@/lib/upload-dir';
 import { uploadBuffer } from '@/server/services/drive.service';
 import { cloudinaryEnabled, uploadImageBuffer } from '@/server/services/cloudinary.service';
@@ -25,7 +26,7 @@ export const UPLOAD_FOLDERS = {
   about: 2000,
   general: 2000,
   projects: 1600,
-  executives: 1000,
+  executives: 800, // + quality range in src/lib/upload-presets.js
   alumni: 1000,
   profiles: 1000,
 };
@@ -48,8 +49,11 @@ export async function newUploadPath(folder, ext) {
 // target 'drive' puts it in Google Drive (admins only — checked by the caller).
 export async function storeImage(buffer, { folder = 'general', target = 'local', name = '', userId } = {}) {
   const maxEdge = UPLOAD_FOLDERS[folder] || 2000;
+  // Folders with a preset (executives…) get a size + quality range (src/lib/upload-presets.js)
+  const preset = uploadPreset(folder);
+  const options = preset ? { maxEdge: preset.maxEdge, quality: preset.maxQuality, minQuality: preset.minQuality, maxBytes: preset.maxBytes } : { maxEdge };
   // WebP via sharp; on servers without sharp the original JPEG / PNG / WebP / GIF is kept (src/lib/image-encode.js)
-  const encoded = await encodeImage(buffer, { maxEdge });
+  const encoded = await encodeImage(buffer, options);
   if (!encoded) throw new HttpError(400, 'That file is not an image we can read. Use JPG, PNG, WebP or GIF.');
   if (target === 'drive') {
     const base = str(name, 100).replace(/\.[^.]+$/, '') || `${folder}-photo`;

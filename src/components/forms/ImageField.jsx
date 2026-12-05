@@ -5,12 +5,43 @@ import { apiSecure, apiError } from '@/lib/api-client';
 import { parseDriveLink } from '@/lib/drive-link';
 import { useUploadTarget } from '@/hooks/useDriveStatus';
 import { cn } from '@/lib/utils';
+import { uploadPreset } from '@/lib/upload-presets';
 import StorageSelect from './StorageSelect';
+
+const toBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+
+// Folders with a preset (src/lib/upload-presets.js, e.g. executives): always resized to `maxEdge` and compressed
+// (WebP, JPEG where WebP isn't supported) — quality steps down from maxQuality to minQuality until ≤ maxBytes.
+async function compressToPreset(file, { maxEdge, maxQuality, minQuality, maxBytes }) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; // transparent PNGs → white background
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  let blob = null;
+  for (let q = maxQuality; q >= minQuality; q -= 5) {
+    blob = await toBlob(canvas, 'image/webp', q / 100);
+    if (blob?.type !== 'image/webp') blob = await toBlob(canvas, 'image/jpeg', q / 100);
+    if (!blob || blob.size <= maxBytes) break;
+  }
+  if (!blob) return file;
+  const ext = blob.type === 'image/webp' ? '.webp' : '.jpg';
+  return new File([blob], file.name.replace(/\.\w+$/, '') + ext, { type: blob.type });
+}
 
 // Shrinks big phone photos in the browser before upload (max 2400 px, JPEG) so uploads stay quick on slow
 // connections. The server re-encodes everything to WebP anyway; any failure just sends the original file.
-async function shrink(file) {
-  if (file.size < 1.5 * 1024 * 1024 || !window.createImageBitmap || file.type === 'image/gif') return file;
+async function shrink(file, folder) {
+  if (!window.createImageBitmap || file.type === 'image/gif') return file;
+  const preset = uploadPreset(folder);
+  if (preset) return compressToPreset(file, preset).catch(() => file);
+  if (file.size < 1.5 * 1024 * 1024) return file;
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
@@ -29,7 +60,7 @@ async function shrink(file) {
 // `target`: 'local' (this website, /uploads/…) or 'drive' (Google Drive, /api/drive/file/… — admins only)
 export async function uploadImageData(file, folder = 'general', { target = 'local' } = {}) {
   const form = new FormData();
-  form.append('file', await shrink(file));
+  form.append('file', await shrink(file, folder));
   form.append('folder', folder);
   form.append('target', target);
   const res = await apiSecure.post('/uploads', form);

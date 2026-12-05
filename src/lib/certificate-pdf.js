@@ -164,12 +164,12 @@ async function drawCertificate(pdf, assets, { certificate: c, template, signatur
     page.drawImage(university, { x: W - 52 - w, y: H - 52 - h, width: w, height: h });
   }
   centered(page, (template.organization || club).toUpperCase(), { y: H - 120, font: font.sansBold, size: 17 });
-  centered(page, template.subtitle, { y: H - 136, font: font.sans, size: 10.5, color: MUTED });
+  centered(page, template.subtitle, { y: H - 136, font: font.sans, size: 10.5, color: INK });
 
   // Title, recipient
   centered(page, template.title.toUpperCase(), { y: H - 186, font: font.serifBold, size: 32, color: ORANGE });
   page.drawLine({ start: { x: W / 2 - 90, y: H - 198 }, end: { x: W / 2 + 90, y: H - 198 }, thickness: 1, color: GOLD });
-  centered(page, template.intro, { y: H - 224, font: font.serifItalic, size: 14, color: MUTED });
+  centered(page, template.intro, { y: H - 224, font: font.serifItalic, size: 14, color: INK });
   centered(page, c.recipient.name, { y: H - 268, font: font.serifBoldItalic, size: 38, maxWidth: 600 });
   page.drawLine({ start: { x: W / 2 - 230, y: H - 280 }, end: { x: W / 2 + 230, y: H - 280 }, thickness: 1, color: ORANGE });
   const r = c.recipient;
@@ -203,9 +203,9 @@ async function drawCertificate(pdf, assets, { certificate: c, template, signatur
     }
     page.drawLine({ start: { x: x - 85, y: lineY }, end: { x: x + 85, y: lineY }, thickness: 0.8, color: INK });
     centered(page, s.name, { x, y: lineY - 13, font: font.sansBold, size: 10.5, maxWidth: 200 });
-    centered(page, s.role, { x, y: lineY - 25, font: font.sans, size: 9, color: ORANGE, maxWidth: 200 });
-    centered(page, s.designation, { x, y: lineY - 36, font: font.sans, size: 8.5, color: MUTED, maxWidth: 200 });
-    centered(page, s.department, { x, y: lineY - 46, font: font.sans, size: 8, color: MUTED, maxWidth: 200 });
+    centered(page, s.role, { x, y: lineY - 25, font: font.sans, size: 9, maxWidth: 200 });
+    centered(page, s.designation, { x, y: lineY - 36, font: font.sans, size: 8.5, maxWidth: 200 });
+    centered(page, s.department, { x, y: lineY - 46, font: font.sans, size: 8, maxWidth: 200 });
   }
 
   // Footer: QR code → verify page (bottom left), issue date and certificate ID (bottom right)

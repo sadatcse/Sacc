@@ -27,16 +27,21 @@ export function sniffImage(buf) {
   return null;
 }
 
-// Buffer → { data, contentType, ext, width, height } or null when it isn't a readable image
-export async function encodeImage(input, { maxEdge = 2000, quality = 82 } = {}) {
+// Buffer → { data, contentType, ext, width, height } or null when it isn't a readable image.
+// With `maxBytes`, quality steps down by 5 from `quality` (not below `minQuality`) until the WebP fits.
+export async function encodeImage(input, { maxEdge = 2000, quality = 82, minQuality = quality, maxBytes = 0 } = {}) {
   const sharp = await loadSharp();
   if (sharp) {
     try {
-      const { data, info } = await sharp(input, { failOn: 'error' })
+      const base = sharp(input, { failOn: 'error' })
         .rotate() // apply EXIF orientation, then drop the metadata (location etc.)
-        .resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality })
-        .toBuffer({ resolveWithObject: true });
+        .resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true });
+      let out;
+      for (let q = quality; q >= minQuality; q -= 5) {
+        out = await base.clone().webp({ quality: q }).toBuffer({ resolveWithObject: true });
+        if (!maxBytes || out.data.length <= maxBytes) break;
+      }
+      const { data, info } = out;
       return { data, contentType: 'image/webp', ext: '.webp', width: info.width, height: info.height };
     } catch {
       return null;
