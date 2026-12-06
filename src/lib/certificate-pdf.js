@@ -15,6 +15,7 @@ import { formatStudentId } from '@/lib/student-id';
 const W = 841.89;
 const H = 595.28;
 const INK = rgb(0.12, 0.15, 0.21);
+const BLACK = rgb(0, 0, 0);
 const MUTED = rgb(0.4, 0.42, 0.47);
 const ORANGE = rgb(0.976, 0.451, 0.086);
 const RED = rgb(0.863, 0.149, 0.149);
@@ -174,7 +175,7 @@ async function drawCertificate(pdf, assets, { certificate: c, template, signatur
   page.drawLine({ start: { x: W / 2 - 230, y: H - 280 }, end: { x: W / 2 + 230, y: H - 280 }, thickness: 1, color: ORANGE });
   const r = c.recipient;
   const details = detailsText ?? [r.studentId && `ID: ${formatStudentId(r.studentId)}`, r.batch && `Batch: ${r.batch}`, r.department].filter(Boolean).join('   |   ');
-  centered(page, details, { y: H - 296, font: font.sans, size: 10, color: MUTED });
+  centered(page, details, { y: H - 296, font: font.sans, size: 10, color: BLACK });
 
   // Main text
   const vars = {
@@ -209,8 +210,8 @@ async function drawCertificate(pdf, assets, { certificate: c, template, signatur
     page.drawLine({ start: { x: x - half, y: lineY }, end: { x: x + half, y: lineY }, thickness: 0.8, color: INK });
     centered(page, s.name, { x, y: lineY - 13, font: font.sansBold, size: 10.5 * k, maxWidth });
     centered(page, s.role, { x, y: lineY - 25, font: font.sans, size: 9 * k, maxWidth });
-    centered(page, s.designation, { x, y: lineY - 36, font: font.sans, size: 8.5 * k, maxWidth });
-    centered(page, s.department, { x, y: lineY - 46, font: font.sans, size: 8 * k, maxWidth });
+    centered(page, s.designation, { x, y: lineY - 36, font: font.sans, size: 8.5 * k, maxWidth, color: BLACK });
+    centered(page, s.department, { x, y: lineY - 46, font: font.sans, size: 8 * k, maxWidth, color: BLACK });
   }
 
   // Footer: QR code → verify page (bottom left), issue date and certificate ID (bottom right)
