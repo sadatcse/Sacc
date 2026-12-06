@@ -1,10 +1,12 @@
 // Certificates for student executives (Dashboard → Certificates), one per person per committee year.
-// Signed by that year's top 3 faculty advisors (lowest committee `order` first) — fewer if fewer serve.
+// Signed by the people an admin picks for that year (1–4), or by default the year's top 3 faculty advisors
+// (lowest committee `order` first) — fewer if fewer serve.
 // Each certificate has a code (SACC-2026-7KQ4MZ) and a QR code that opens /certificates/<code> (public verify page).
 // The PDF itself is private: admins and the person it belongs to (Account → Certificates).
 import crypto from 'node:crypto';
 import connectDB from '@/lib/db';
 import Certificate from '@/models/Certificate';
+import CertificateSigners from '@/models/CertificateSigners';
 import Executive from '@/models/Executive';
 import CommitteePosition from '@/models/CommitteePosition';
 import StudentProfile from '@/models/StudentProfile';
@@ -17,7 +19,8 @@ import { getYears } from '@/server/services/executive.service';
 import { HttpError } from '@/server/http';
 import { assertId, notFound, str, toPlain } from '@/server/validate';
 
-export const MAX_SIGNERS = 3;
+export const MAX_SIGNERS = 4; // the PDF fits up to 4 signature lines
+const DEFAULT_SIGNERS = 3;
 const SIGNATURE_MAX_BYTES = 1024 * 1024;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,25 +33,76 @@ const toClient = (c) => toPlain({ ...c, name: c.recipient?.name || '', verifyUrl
 
 // ---------- who is on a year's certificates ----------
 
-// Top 3 faculty advisors of the year (people with kind 'faculty' or advisor positions)
-async function signersFor(year) {
-  const rows = await CommitteePosition.find({ year, type: 'advisor' })
-    .sort({ order: 1, createdAt: 1 })
-    .populate('executive', 'name designation department signature.contentType signature.version')
-    .lean();
+const SIGNER_FIELDS = 'name designation department signature.contentType signature.version';
+const signerOf = (e, role) => ({
+  executive: e._id,
+  name: e.name,
+  role: role || '',
+  designation: e.designation || '',
+  department: e.department || '',
+  hasSignature: Boolean(e.signature?.contentType),
+  signatureVersion: e.signature?.version || 0,
+});
+
+// Default: the year's top 3 faculty advisors by committee order
+async function defaultSignersFor(year) {
+  const rows = await CommitteePosition.find({ year, type: 'advisor' }).sort({ order: 1, createdAt: 1 }).populate('executive', SIGNER_FIELDS).lean();
   const seen = new Set();
   return rows
     .filter((p) => p.executive && !seen.has(String(p.executive._id)) && seen.add(String(p.executive._id)))
-    .slice(0, MAX_SIGNERS)
-    .map(({ role, executive: e }) => ({
-      executive: e._id,
-      name: e.name,
-      role,
-      designation: e.designation || '',
-      department: e.department || '',
-      hasSignature: Boolean(e.signature?.contentType),
-      signatureVersion: e.signature?.version || 0,
-    }));
+    .slice(0, DEFAULT_SIGNERS)
+    .map(({ role, executive: e }) => signerOf(e, role));
+}
+
+// The year's signers: the admin's choice (Dashboard → Certificates → Edit signers), else the default.
+// → { signers, custom }
+async function signersFor(year) {
+  const choice = await CertificateSigners.findOne({ year }).lean();
+  if (!choice?.signers?.length) return { signers: await defaultSignersFor(year), custom: false };
+  const ids = choice.signers.map((s) => s.executive);
+  const [people, positions] = await Promise.all([
+    Executive.find({ _id: { $in: ids } }).select(SIGNER_FIELDS).lean(),
+    CommitteePosition.find({ executive: { $in: ids }, year }).sort({ type: 1, order: 1 }).select('executive role').lean(),
+  ]);
+  const byId = new Map(people.map((p) => [String(p._id), p]));
+  const roleOf = new Map();
+  for (const p of positions) if (!roleOf.has(String(p.executive))) roleOf.set(String(p.executive), p.role);
+  const signers = choice.signers
+    .filter((s) => byId.has(String(s.executive))) // a deleted person drops out
+    .map((s) => signerOf(byId.get(String(s.executive)), s.role || roleOf.get(String(s.executive))));
+  return { signers, custom: true };
+}
+
+// People who can be picked as signers: faculty, and anyone who has served as an advisor
+async function signerOptions(year) {
+  const advisorIds = await CommitteePosition.distinct('executive', { type: 'advisor' });
+  const people = await Executive.find({ $or: [{ kind: 'faculty' }, { _id: { $in: advisorIds } }] }).select('name designation department signature.contentType').sort({ name: 1 }).lean();
+  const positions = await CommitteePosition.find({ executive: { $in: people.map((p) => p._id) } }).sort({ year: -1, type: 1, order: 1 }).select('executive role year').lean();
+  const roleOf = new Map();
+  for (const p of positions) {
+    // That year's role first, else their newest one
+    const current = roleOf.get(String(p.executive));
+    if (!current || (p.year === year && current.year !== year)) roleOf.set(String(p.executive), p);
+  }
+  return toPlain(
+    people.map((p) => ({ _id: p._id, name: p.name, designation: p.designation || '', department: p.department || '', role: roleOf.get(String(p._id))?.role || '', hasSignature: Boolean(p.signature?.contentType) }))
+  );
+}
+
+// Saves a year's signers: { year, signers: [{ executive, role? }] } — an empty list goes back to the default
+export async function saveSigners(input, { userId } = {}) {
+  await connectDB();
+  const year = Number(input.year);
+  if (!Number.isInteger(year) || year < 1990 || year > 2100) throw new HttpError(400, 'Choose a committee year.');
+  const rows = Array.isArray(input.signers) ? input.signers : [];
+  if (rows.length > MAX_SIGNERS) throw new HttpError(400, `At most ${MAX_SIGNERS} people can sign a certificate.`);
+  const signers = rows.map((r) => ({ executive: String(r?.executive || ''), role: str(r?.role, 80) }));
+  signers.forEach((s) => assertId(s.executive, 'signer'));
+  if (new Set(signers.map((s) => s.executive)).size !== signers.length) throw new HttpError(400, 'The same person is picked twice.');
+  if ((await Executive.countDocuments({ _id: { $in: signers.map((s) => s.executive) } })) !== signers.length) throw notFound('Signer');
+  if (signers.length) await CertificateSigners.updateOne({ year }, { $set: { signers, updatedBy: userId } }, { upsert: true });
+  else await CertificateSigners.deleteOne({ year });
+  return { year, ...toPlain(await signersFor(year)) };
 }
 
 // Student executives of the year — one entry per person, every role they held joined
@@ -79,8 +133,9 @@ export async function getBoard(yearInput) {
   await connectDB();
   const years = await getYears();
   const year = Number(yearInput) || years[0] || new Date().getFullYear();
-  const [signers, members, certificates, template] = await Promise.all([
+  const [{ signers, custom }, options, members, certificates, template] = await Promise.all([
     signersFor(year),
+    signerOptions(year),
     studentExecutivesFor(year),
     Certificate.find({ year }).lean(),
     getSetting('certificate'),
@@ -90,7 +145,10 @@ export async function getBoard(yearInput) {
     const cert = byPerson.get(String(person._id));
     return toPlain({ ...person, role: roles.join(' & '), certificate: cert ? toClient(cert) : null });
   });
-  return { years, year, signers: toPlain(signers), executives, template, today: todayInTimeZone() };
+  return {
+    years, year, signers: toPlain(signers), signersCustom: custom, signerOptions: options, maxSigners: MAX_SIGNERS,
+    executives, template, today: todayInTimeZone(),
+  };
 }
 
 // Issues certificates for a year: { year, executives?: [ids] (default: all), issuedOn?, refresh? }
@@ -102,8 +160,8 @@ export async function issueCertificates(input, { userId } = {}) {
   const issuedOn = str(input.issuedOn, 10) || todayInTimeZone();
   if (!DATE_RE.test(issuedOn) || Number.isNaN(Date.parse(issuedOn))) throw new HttpError(400, 'Enter a valid issue date.');
 
-  const signers = await signersFor(year);
-  if (!signers.length) throw new HttpError(400, `Add at least one Faculty Advisor to the ${year} committee first — they sign the certificates.`);
+  const { signers } = await signersFor(year);
+  if (!signers.length) throw new HttpError(400, `Choose who signs the ${year} certificates first (Signed by → Edit signers), or add Faculty Advisors to the ${year} committee.`);
 
   let members = await studentExecutivesFor(year);
   if (Array.isArray(input.executives)) {

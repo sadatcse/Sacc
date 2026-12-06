@@ -189,23 +189,28 @@ async function drawCertificate(pdf, assets, { certificate: c, template, signatur
     page.drawText(line, { x: (W - font.serif.widthOfTextAtSize(line, size)) / 2, y: H - 326 - i * (size + 5), size, font: font.serif, color: INK });
   });
 
-  // Signatures: the year's top faculty advisors (1–3), spread evenly
-  const signers = c.signers.slice(0, 3);
-  const gap = signers.length === 3 ? 240 : 300;
+  // Signatures (1–4), spread evenly; four get narrower columns and slightly smaller text
+  const signers = c.signers.slice(0, 4);
+  const four = signers.length === 4;
+  const gap = four ? 170 : signers.length === 3 ? 240 : 300;
+  const half = four ? 72 : 85; // half the signature line
+  const maxWidth = four ? 158 : 200;
+  const k = four ? 0.92 : 1; // text scale
   for (const [i, s] of signers.entries()) {
-    const x = W / 2 + (i - (signers.length - 1) / 2) * gap;
+    // Four: nudged right so the left column clears the QR code
+    const x = W / 2 + (i - (signers.length - 1) / 2) * gap + (four ? 36 : 0);
     const lineY = 150;
     const image = await signatureImage(pdf, assets, String(s.executive), signatures[String(s.executive)]);
     if (image) {
-      const scale = Math.min(150 / image.width, 44 / image.height);
+      const scale = Math.min((half * 2 - 20) / image.width, 44 / image.height);
       const w = image.width * scale;
       page.drawImage(image, { x: x - w / 2, y: lineY + 3, width: w, height: image.height * scale });
     }
-    page.drawLine({ start: { x: x - 85, y: lineY }, end: { x: x + 85, y: lineY }, thickness: 0.8, color: INK });
-    centered(page, s.name, { x, y: lineY - 13, font: font.sansBold, size: 10.5, maxWidth: 200 });
-    centered(page, s.role, { x, y: lineY - 25, font: font.sans, size: 9, maxWidth: 200 });
-    centered(page, s.designation, { x, y: lineY - 36, font: font.sans, size: 8.5, maxWidth: 200 });
-    centered(page, s.department, { x, y: lineY - 46, font: font.sans, size: 8, maxWidth: 200 });
+    page.drawLine({ start: { x: x - half, y: lineY }, end: { x: x + half, y: lineY }, thickness: 0.8, color: INK });
+    centered(page, s.name, { x, y: lineY - 13, font: font.sansBold, size: 10.5 * k, maxWidth });
+    centered(page, s.role, { x, y: lineY - 25, font: font.sans, size: 9 * k, maxWidth });
+    centered(page, s.designation, { x, y: lineY - 36, font: font.sans, size: 8.5 * k, maxWidth });
+    centered(page, s.department, { x, y: lineY - 46, font: font.sans, size: 8 * k, maxWidth });
   }
 
   // Footer: QR code → verify page (bottom left), issue date and certificate ID (bottom right)

@@ -20,6 +20,14 @@ export async function issue({ req, session }) {
   return created({ ...result, title: `${result.issued + result.updated} certificate(s)` }, `${parts.join(', ')}.`);
 }
 
+// Admin: { year, signers: [{ executive, role? }] } — an empty list goes back to the year's top 3 advisors
+export async function saveSigners({ req, session }) {
+  const result = await certificates.saveSigners(await readJson(req), { userId: session._id });
+  const n = result.signers.length;
+  const who = result.custom ? `${n} ${n === 1 ? 'person' : 'people'}` : `the default (top ${n} faculty advisor${n === 1 ? '' : 's'})`;
+  return ok(result, `Signers saved — ${result.year} certificates are signed by ${who}. Use “Update all issued” to put them on certificates already issued.`);
+}
+
 export async function update({ req, params }) {
   const cert = await certificates.updateCertificate(params.id, await readJson(req));
   return ok(cert, cert.revoked ? 'Certificate revoked.' : 'Certificate saved.');

@@ -3,7 +3,7 @@ import { formatStudentId } from '../lib/student-id.js';
 
 // A certificate given to a student executive for serving on one year's committee
 // (Dashboard → Certificates). One per person per year. The recipient and the signing faculty advisors
-// (top 3 of that year's committee) are copied in when it is issued, so later edits don't change it —
+// (chosen per year, or the top 3 advisors) are copied in when it is issued, so later edits don't change it —
 // "Update" re-copies them. PDF: /api/certificates/pdf/<code> · verify page: /certificates/<code>
 const PersonSnapshot = {
   name: { type: String, trim: true, default: '' },
