@@ -51,7 +51,11 @@ export default async function Page({ params, searchParams }) {
   const details = (
     isFaculty
       ? [person.designation, person.department ? `Department of ${person.department.replace(/^Department of /, '')}` : 'Faculty']
-      : [person.department, person.batch && `Batch ${person.batch}`, person.shift && `${person.shift === 'day' ? 'Day' : 'Evening'} shift`, person.studentId && `ID ${formatStudentId(person.studentId)}`]
+      : [
+          // Some departments were saved as "… Day Batch" / "… Evening Shift"; batch and shift are shown on their own
+          person.department?.replace(/\s*[-–,(]?\s*\b(day|evening)\s+(batch|shift|program)\b\)?\s*$/i, '').trim(),
+          person.batch && `Batch ${String(person.batch).replace(/^batch\s*/i, '')}`,
+          person.shift && `${person.shift === 'day' ? 'Day' : 'Evening'} shift`, person.studentId && `ID ${formatStudentId(person.studentId)}`]
   ).filter(Boolean);
   if (!details.length) details.push('University of South Asia');
   // Faculty contact details shown in a card under the header
