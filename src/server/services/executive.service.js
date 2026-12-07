@@ -3,7 +3,9 @@ import { cache } from 'react';
 import { cachedPublic } from '@/lib/public-cache';
 import connectDB from '@/lib/db';
 import Executive, { PERSON_KINDS, SHIFTS } from '@/models/Executive';
-import CommitteePosition, { POSITION_TYPES } from '@/models/CommitteePosition';
+import CommitteePosition from '@/models/CommitteePosition';
+import { committeeTypeOf } from '@/config/committee';
+import { getCachedSetting, getSetting } from '@/server/services/settings.service';
 import { HttpError } from '@/server/http';
 import { assertId, clean, makeSlug, notFound, str, toPlain } from '@/server/validate';
 import { alumniIdsForExecutives } from '@/server/services/alumni-request.service';
@@ -55,7 +57,8 @@ export async function getLatestYear() {
   return (await getYears())[0] ?? new Date().getFullYear();
 }
 
-// { advisors: [...], executives: [...] } for one year; each item = person + { role, year, type }
+// { advisors, executives, groups } for one year; each item = person + { role, year, type }.
+// groups = [{ value, heading, members }] — one per committee type that has members, in the types' order
 export function getCommittee(year) {
   return cachedPublic(`committee:${Number(year)}`, () => loadCommittee(year));
 }
@@ -63,12 +66,19 @@ export function getCommittee(year) {
 async function loadCommittee(year) {
   await connectDB();
   const rows = await CommitteePosition.find({ year: Number(year) }).sort({ order: 1, createdAt: 1 }).populate('executive').lean();
+  const { types } = await getCachedSetting('committee');
   const members = rows
     .filter((p) => p.executive)
-    .map((p) => toPlain({ ...p.executive, positionId: p._id, role: p.role, year: p.year, type: p.type }));
+    .map((p) => toPlain({ ...p.executive, positionId: p._id, role: p.role, year: p.year, type: p.type, typeLabel: committeeTypeOf(types, p.type).label }));
+  // Types in their set order, then any type that is no longer listed
+  const values = [...types.map((t) => t.value), ...new Set(members.map((m) => m.type).filter((v) => !types.some((t) => t.value === v)))];
+  const groups = values
+    .map((value) => ({ value, heading: committeeTypeOf(types, value).heading, members: members.filter((m) => m.type === value) }))
+    .filter((g) => g.members.length);
   return {
     advisors: members.filter((m) => m.type === 'advisor'),
     executives: members.filter((m) => m.type === 'executive'),
+    groups,
   };
 }
 
@@ -157,7 +167,7 @@ export async function deletePerson(id) {
 
 // ---------- admin: committee positions ----------
 
-function cleanPosition(input, { partial = false } = {}) {
+async function cleanPosition(input, { partial = false } = {}) {
   const data = {};
   if ('executive' in input) {
     assertId(input.executive, 'person');
@@ -168,7 +178,8 @@ function cleanPosition(input, { partial = false } = {}) {
     if (!Number.isInteger(data.year) || data.year < 1990 || data.year > 2100) throw new HttpError(400, 'Enter a valid year.');
   }
   if ('type' in input) {
-    if (!POSITION_TYPES.includes(input.type)) throw new HttpError(400, 'Type must be advisor or executive.');
+    const { types } = await getSetting('committee');
+    if (!types.some((t) => t.value === input.type)) throw new HttpError(400, 'Choose one of the committee types (Dashboard → Executives → Manage types).');
     data.type = input.type;
   }
   if ('role' in input) data.role = str(input.role, 120);
@@ -184,7 +195,7 @@ export async function listPositions({ year } = {}) {
 }
 
 export async function createPosition(input) {
-  const data = cleanPosition(input);
+  const data = await cleanPosition(input);
   if (!(await Executive.exists({ _id: data.executive }))) throw notFound('Person');
   if (!('order' in input)) data.order = await CommitteePosition.countDocuments({ year: data.year });
   const position = await CommitteePosition.create(data);
@@ -193,7 +204,7 @@ export async function createPosition(input) {
 
 export async function updatePosition(id, input) {
   assertId(id, 'position');
-  const data = cleanPosition(input, { partial: true });
+  const data = await cleanPosition(input, { partial: true });
   const position = await CommitteePosition.findByIdAndUpdate(id, { $set: data }, { returnDocument: 'after', runValidators: true })
     .populate('executive', 'name slug photo')
     .lean();

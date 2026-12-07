@@ -247,7 +247,7 @@ export async function myPayments(session) {
   return toPlain({
     role: session.role,
     membership: app
-      ? { name: fullName(app), studentId: app.studentId, batch: app.batch, joinedAt: period.joinedAt, expiresAt: period.expiresAt, expired: period.expired, daysLeft: period.daysLeft }
+      ? { name: fullName(app), memberId: app.memberId || '', studentId: app.studentId, batch: app.batch, joinedAt: period.joinedAt, expiresAt: period.expiresAt, expired: period.expired, daysLeft: period.daysLeft }
       : null,
     payments: rows.map(({ adminNote: _note, ...p }) => p),
     pendingRenewal: rows.some((p) => p.type === 'renewal' && p.status === 'pending'),

@@ -26,7 +26,7 @@ const STATES = [
 
 // Full member details for the admin download (from the approved applications)
 const exportColumns = (methods) => [
-  ['Name', (a) => `${a.firstName} ${a.lastName}`], ['Student ID', (a) => formatStudentId(a.studentId)], ['Department', (a) => a.department], ['Batch', (a) => a.batch],
+  ['Member ID', (a) => a.memberId || ''], ['Name', (a) => `${a.firstName} ${a.lastName}`], ['Student ID', (a) => formatStudentId(a.studentId)], ['Department', (a) => a.department], ['Batch', (a) => a.batch],
   ['Shift', (a) => SHIFT_LABELS[a.shift]], ['Gender', (a) => a.gender], ['Phone (WhatsApp)', (a) => a.phone], ['Backup phone', (a) => a.backupPhone],
   ['Email', (a) => a.personalEmail], ['Blood group', (a) => a.bloodGroup], ['T-shirt', (a) => a.tshirtSize], ['Facebook', (a) => a.facebook],
   ['Joined', (a) => formatDate(a.joinedAt)], ['Valid until', (a) => formatDate(a.expiresAt)], ['Membership', (a) => (a.expired ? 'Expired' : 'Active')],
@@ -77,6 +77,7 @@ function MemberCard({ m }) {
             {m.studentId && ` · ID ${formatStudentId(m.studentId)}`}
           </p>
           <p className="truncate text-xs text-subtle">{m.department}</p>
+          {m.memberId && <p className="mt-0.5 font-mono text-[11px] font-semibold text-orange-600 dark:text-orange-400">{m.memberId}</p>}
         </div>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
@@ -144,7 +145,7 @@ export default function MembersDirectory() {
         (!batch || m.batch === batch) &&
         (!gender || m.gender === gender) &&
         (!state || Boolean(m.expired) === (state === 'expired')) &&
-        (!q || studentIdMatches(m.studentId, q) || [m.name, m.studentId, m.department, m.batch].some((f) => f?.toLowerCase().includes(q)))
+        (!q || studentIdMatches(m.studentId, q) || [m.name, m.studentId, m.memberId, m.department, m.batch].some((f) => f?.toLowerCase().includes(q)))
     );
   }, [data, batch, gender, search, state]);
 

@@ -32,6 +32,9 @@ const MembershipApplicationSchema = new mongoose.Schema(
       size: { type: Number, default: 0 },
     },
     status: { type: String, enum: ['draft', 'approved', 'rejected'], default: 'draft', index: true },
+    // Unique club Member ID (e.g. SACC-M-2026-0001), given on approval; admins can change it.
+    // No default: a missing ID is left out, so the unique index only covers members who have one.
+    memberId: { type: String, trim: true, uppercase: true, unique: true, sparse: true, maxlength: 40 },
     // The member's login (role student). accountCreated = the Join form created it (pending until approved);
     // false = the applicant already had an account and linked it with its password.
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },

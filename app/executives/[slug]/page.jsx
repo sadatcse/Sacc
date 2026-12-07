@@ -5,6 +5,8 @@ import { siteConfig } from '@/config/site';
 import JsonLd from '@/components/seo/JsonLd';
 import { SITE_URL, absoluteUrl } from '@/lib/seo';
 import { getLatestYear, getPerson, getPositionsFor } from '@/server/services/executive.service';
+import { getCachedSetting } from '@/server/services/settings.service';
+import { committeeTypeOf } from '@/config/committee';
 import DarkPageHeader from '@/components/ui/DarkPageHeader';
 import SocialLinks from '@/components/ui/SocialLinks';
 import { initials } from '@/components/executives/ExecutiveCard';
@@ -39,6 +41,7 @@ export default async function Page({ params, searchParams }) {
   const history = await getPositionsFor(person._id);
   const [latest] = history;
   const currentYear = await getLatestYear();
+  const { types } = await getCachedSetting('committee');
   const requestedYear = Number((await searchParams).year);
   const crumbYear = history.some((p) => p.year === requestedYear) ? requestedYear : latest?.year;
 
@@ -144,7 +147,7 @@ export default async function Page({ params, searchParams }) {
                       <p className="mt-2 text-sm text-muted">
                         <span className="font-semibold text-body">Year:</span> {pos.year}
                         <span className="mx-3 text-faint">|</span>
-                        <span className="font-semibold text-body">Type:</span> {pos.type === 'advisor' ? 'Faculty Advisor' : 'Student Executive'}
+                        <span className="font-semibold text-body">Type:</span> {committeeTypeOf(types, pos.type).label}
                       </p>
                     </div>
                     <span className="flex shrink-0 items-center gap-2 text-sm font-semibold text-ink">

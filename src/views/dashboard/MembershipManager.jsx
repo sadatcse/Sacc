@@ -39,7 +39,7 @@ const SETTINGS_FIELDS = [
 ];
 
 const csvColumns = (methodName) => [
-  ['Submitted', (a) => formatDate(a.createdAt, true)], ['Status', (a) => a.status], ['First name', (a) => a.firstName], ['Last name', (a) => a.lastName],
+  ['Submitted', (a) => formatDate(a.createdAt, true)], ['Status', (a) => a.status], ['Member ID', (a) => a.memberId || ''], ['First name', (a) => a.firstName], ['Last name', (a) => a.lastName],
   ['Student ID', (a) => formatStudentId(a.studentId)], ['Department', (a) => a.department], ['Batch', (a) => a.batch], ['Shift', (a) => SHIFT_LABELS[a.shift]], ['Gender', (a) => a.gender],
   ['Email', (a) => a.personalEmail], ['Phone', (a) => a.phone], ['Backup phone', (a) => a.backupPhone],
   ['T-shirt', (a) => a.tshirtSize], ['Blood group', (a) => a.bloodGroup], ['Facebook', (a) => a.facebook], ['Payment', (a) => methodName(a.paymentMethod)],
@@ -97,6 +97,7 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
   const [gender, setGender] = useState(app.gender || '');
   const [joinedAt, setJoinedAt] = useState(toDateInput(app.joinedAt));
   const [expiresAt, setExpiresAt] = useState(toDateInput(app.expiresAt));
+  const [memberId, setMemberId] = useState(app.memberId || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -107,7 +108,10 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
     try {
       // The membership dates are only sent while the application stays approved
       const dates = app.status === 'approved' && !status ? { joinedAt, expiresAt } : {};
-      const res = await apiSecure.patch(`/membership/${app._id}`, { ...(status && { status }), adminNote: note, gender, ...dates });
+      // The Member ID is sent only when changed (empty = give a new one automatically)
+      const id = memberId.trim().toUpperCase() !== (app.memberId || '') ? { memberId } : {};
+      const res = await apiSecure.patch(`/membership/${app._id}`, { ...(status && { status }), adminNote: note, gender, ...dates, ...id });
+      setMemberId(res.data.data.memberId || '');
       onUpdated(res.data.data);
     } catch (err) {
       setError(apiError(err));
@@ -159,6 +163,19 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
           </div>
           <div>
             <dl className="divide-y divide-line/5">
+              {(app.status === 'approved' || app.memberId) && (
+                <Row label="Member ID">
+                  <input
+                    value={memberId}
+                    onChange={(e) => setMemberId(e.target.value)}
+                    disabled={busy}
+                    placeholder="Given automatically"
+                    className="w-48 rounded-md border border-line/15 bg-surface px-2 py-1 font-mono text-sm uppercase text-ink"
+                    aria-label="Member ID"
+                  />
+                  {memberId.trim().toUpperCase() !== (app.memberId || '') && <span className="ml-2 text-xs text-subtle">press Save below{!memberId.trim() && ' — a new ID is given'}</span>}
+                </Row>
+              )}
               <Row label="Student ID">{formatStudentId(app.studentId)}</Row>
               <Row label="Department">{app.department}</Row>
               <Row label="Batch / Shift">{[app.batch, SHIFT_LABELS[app.shift]].filter(Boolean).join(' · ')}</Row>
@@ -255,7 +272,7 @@ export default function MembershipManager() {
         (shift === 'all' || a.shift === shift) &&
         (gender === 'all' || (a.gender || '') === (gender === 'unset' ? '' : gender)) &&
         (batch === 'all' || a.batch === batch) &&
-        (!q || studentIdMatches(a.studentId, q) || [fullName(a), a.studentId, a.batch, a.phone, a.personalEmail, a.transactionId].some((f) => f?.toLowerCase().includes(q)))
+        (!q || studentIdMatches(a.studentId, q) || [fullName(a), a.studentId, a.memberId, a.batch, a.phone, a.personalEmail, a.transactionId].some((f) => f?.toLowerCase().includes(q)))
     );
   }, [apps, search, status, shift, gender, batch]);
   const { page, setPage, pageCount, pageItems } = usePagination(filtered, 15);
@@ -282,7 +299,17 @@ export default function MembershipManager() {
         </div>
       ),
     },
-    { key: 'studentId', header: 'Student ID', render: (a) => formatStudentId(a.studentId), className: 'whitespace-nowrap font-mono text-xs' },
+    {
+      key: 'studentId',
+      header: 'Student ID · Member ID',
+      render: (a) => (
+        <div>
+          <p>{formatStudentId(a.studentId)}</p>
+          {a.memberId && <p className="text-orange-600 dark:text-orange-400">{a.memberId}</p>}
+        </div>
+      ),
+      className: 'whitespace-nowrap font-mono text-xs',
+    },
     { key: 'batch', header: 'Batch · Shift', render: (a) => `${a.batch} · ${SHIFT_LABELS[a.shift] || ''}`, className: 'whitespace-nowrap' },
     {
       key: 'payment',
@@ -335,7 +362,7 @@ export default function MembershipManager() {
         <FilterBar
           search={search}
           onSearch={setSearch}
-          placeholder="Search name, ID, phone, email, TrxID…"
+          placeholder="Search name, ID, member ID, phone, email, TrxID…"
           filters={[
             { key: 'status', value: status, onChange: setStatus, options: [{ value: 'all', label: 'All statuses' }, ...APPLICATION_STATUSES.map((x) => ({ value: x.value, label: x.label }))] },
             { key: 'shift', value: shift, onChange: setShift, options: [{ value: 'all', label: 'Day & Evening' }, ...SHIFT_OPTIONS] },

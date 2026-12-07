@@ -107,7 +107,10 @@ export async function saveSigners(input, { userId } = {}) {
 
 // Student executives of the year — one entry per person, every role they held joined
 async function studentExecutivesFor(year) {
-  const rows = await CommitteePosition.find({ year, type: 'executive' })
+  // Types that get certificates: Student Executive and any added type marked so (Manage types)
+  const { types } = await getSetting('committee');
+  const certTypes = types.filter((t) => t.certificate).map((t) => t.value);
+  const rows = await CommitteePosition.find({ year, type: { $in: certTypes } })
     .sort({ order: 1, createdAt: 1 })
     .populate('executive', 'name slug photo kind studentId batch department shift')
     .lean();

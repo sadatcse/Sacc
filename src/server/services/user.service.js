@@ -3,11 +3,13 @@ import User, { MIN_PASSWORD_LENGTH, ROLES, USER_STATUSES } from '@/models/User';
 import StudentProfile from '@/models/StudentProfile';
 import AdminProfile from '@/models/AdminProfile';
 import AlumniProfile from '@/models/AlumniProfile';
+import MembershipApplication from '@/models/MembershipApplication';
 import { profileFieldTypes } from '@/config/profiles';
 import { HttpError } from '@/server/http';
 import { assertId, clean, notFound, str, toPlain } from '@/server/validate';
 import { escapeRegex } from '@/lib/utils';
 import { ensureAlumniSlug } from '@/server/services/alumni.service';
+import { assignMissingIds } from '@/server/services/club-id.service';
 
 const PROFILE_MODELS = { admin: AdminProfile, student: StudentProfile, alumni: AlumniProfile };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -46,9 +48,17 @@ function cleanAccount(input, { requireAll = false } = {}) {
 export async function getProfile(user) {
   const Model = PROFILE_MODELS[user.role];
   const existing = await Model.findOne({ user: user._id }).lean();
-  if (existing) return toPlain(existing);
+  if (existing) return withMemberId(user, toPlain(existing));
   const fresh = await Model.create({ user: user._id, ...(user.role === 'alumni' && { name: user.name }) });
-  return toPlain(fresh.toObject());
+  return withMemberId(user, toPlain(fresh.toObject()));
+}
+
+// Students: their club Member ID (from the approved membership application), shown in Account → Profile.
+// Read-only — updateProfile never saves it. Alumni have theirs on the profile itself (alumniId).
+async function withMemberId(user, profile) {
+  if (user.role !== 'student') return profile;
+  const app = await MembershipApplication.findOne({ user: user._id, status: 'approved' }).select('memberId').lean();
+  return { ...profile, memberId: app?.memberId || '' };
 }
 
 // Saves only the fields allowed for the user's role (see src/config/profiles.js)
@@ -62,7 +72,7 @@ export async function updateProfile(user, input = {}) {
     { upsert: true, returnDocument: 'after', runValidators: true }
   ).lean();
   if (user.role === 'alumni' && !profile.slug) profile.slug = await ensureAlumniSlug(profile._id);
-  return toPlain(profile);
+  return withMemberId(user, toPlain(profile));
 }
 
 export async function authenticate(email, password) {
@@ -118,7 +128,10 @@ export async function listUsers({ role, status, search } = {}) {
 // (the account and the directory entry are one record, approved together).
 export async function activateUser(userOrId) {
   const user = await User.findOneAndUpdate({ _id: userOrId._id || userOrId, status: 'pending' }, { $set: { status: 'active' } }, { returnDocument: 'after' }).lean();
-  if (user?.role === 'alumni') await AlumniProfile.updateOne({ user: user._id }, { $set: { approved: true } });
+  if (user?.role === 'alumni') {
+    await AlumniProfile.updateOne({ user: user._id }, { $set: { approved: true } });
+    await assignMissingIds('alumni');
+  }
   return user; // null when it wasn't pending
 }
 
@@ -142,6 +155,7 @@ export async function updateUser(id, input, { actorId } = {}) {
   const activated = wasPending && user.status === 'active';
   if (user.role === 'alumni') {
     await AlumniProfile.updateOne({ user: user._id }, { $set: { name: user.name, ...(activated && { approved: true }) } });
+    if (activated) await assignMissingIds('alumni');
   }
   await getProfile(user);
   user.activated = activated;

@@ -11,6 +11,7 @@ import CommitteePosition from '@/models/CommitteePosition';
 import { HttpError } from '@/server/http';
 import { assertId, clean, links as cleanLinks, notFound, str, toPlain } from '@/server/validate';
 import { ensureAlumniSlug } from '@/server/services/alumni.service';
+import { assignMissingIds } from '@/server/services/club-id.service';
 
 // ---------- shared: create or link the alumni profile ----------
 
@@ -69,6 +70,7 @@ async function convertAccount(userId, details) {
     await user.save();
   }
   await ensureAlumniSlug(entry._id);
+  await assignMissingIds('alumni');
   return { user, entry };
 }
 
@@ -146,6 +148,7 @@ export async function convertExecutive(id, input = {}) {
     await entry.save();
   }
   const slug = await ensureAlumniSlug(entry._id);
+  await assignMissingIds('alumni');
   return { alumniId: String(entry._id), slug, name: entry.name, linkedAccount: Boolean(linkedUser) };
 }
 

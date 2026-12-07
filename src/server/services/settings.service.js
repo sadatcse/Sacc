@@ -8,11 +8,17 @@ import { str, toPlain } from '@/server/validate';
 import { DEFAULT_TIME_ZONE, isValidTimeZone } from '@/lib/timezone';
 import { encryptSecret } from '@/lib/secret-box';
 import { siteConfig } from '@/config/site';
+import { BUILTIN_COMMITTEE_TYPES, DEFAULT_COMMITTEE_TYPES, MAX_COMMITTEE_TYPES } from '@/config/committee';
+import CommitteePosition from '@/models/CommitteePosition';
 import { DEFAULT_PAYMENT_METHODS, KIND, MOBILE_ACCOUNT_TYPES, PAYMENT_PURPOSES } from '@/config/payment-methods';
 
 export const DEFAULTS = {
   site: {
     timezone: DEFAULT_TIME_ZONE,
+  },
+  // Committee position types — see src/config/committee.js
+  committee: {
+    types: DEFAULT_COMMITTEE_TYPES,
   },
   about: {
     title: 'About',
@@ -202,7 +208,42 @@ function timelineLink(item) {
   return item;
 }
 
+// { types: [{ value?, label, heading?, certificate? }] } in display order. New types get a value from their label;
+// the built-in ones always stay; a type still used by a committee position can't be removed.
+async function cleanCommittee(input) {
+  const used = new Set();
+  const types = [];
+  for (const row of (Array.isArray(input.types) ? input.types : []).slice(0, MAX_COMMITTEE_TYPES)) {
+    const label = str(row?.label, 60);
+    if (!label) throw new HttpError(400, 'Every type needs a name.');
+    let value = str(row?.value, 40).toLowerCase();
+    if (!/^[a-z0-9-]+$/.test(value)) {
+      const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'type';
+      value = base;
+      for (let n = 2; used.has(value) || BUILTIN_COMMITTEE_TYPES.includes(value); n++) value = `${base}-${n}`;
+    }
+    if (used.has(value)) throw new HttpError(400, `"${label}" is listed twice.`);
+    used.add(value);
+    const builtin = BUILTIN_COMMITTEE_TYPES.includes(value);
+    types.push({
+      value,
+      label,
+      heading: str(row?.heading, 80) || label,
+      // Built-ins keep their job: executives get certificates, advisors sign them
+      certificate: builtin ? value === 'executive' : row?.certificate === true || row?.certificate === 'true',
+    });
+  }
+  for (const def of DEFAULT_COMMITTEE_TYPES) if (!used.has(def.value)) types.push(def);
+  const removed = (await CommitteePosition.distinct('type')).filter((v) => !used.has(v) && !BUILTIN_COMMITTEE_TYPES.includes(v));
+  if (removed.length) {
+    const count = await CommitteePosition.countDocuments({ type: { $in: removed } });
+    throw new HttpError(400, `Move the ${count} committee position${count === 1 ? '' : 's'} of the removed type to another type first.`);
+  }
+  return { types };
+}
+
 const CLEANERS = {
+  committee: cleanCommittee,
   contact: (input) => {
     const email = str(input.email, 160).toLowerCase();
     if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid contact email.');
@@ -348,7 +389,7 @@ const CLEANERS = {
 export async function updateSetting(key, input = {}, { userId } = {}) {
   if (!KEYS.includes(key)) throw new HttpError(404, 'Unknown setting.');
   const current = key === 'email' ? await getSetting(key) : {};
-  const value = CLEANERS[key](input, current);
+  const value = await CLEANERS[key](input, current);
   await Setting.updateOne({ key }, { $set: { value, updatedBy: userId } }, { upsert: true });
   cache.delete(key);
   return getSetting(key);

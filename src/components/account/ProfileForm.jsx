@@ -61,6 +61,12 @@ export default function ProfileForm() {
   return (
     <form onSubmit={save} className="space-y-6">
       <Card title="Account">
+        {(profile?.memberId || profile?.alumniId) && (
+          <div className="mb-4 inline-flex flex-col rounded-lg border border-orange-500/30 bg-orange-500/5 px-4 py-2">
+            <span className="text-[11px] font-bold uppercase tracking-widest text-subtle">{profile.memberId ? 'Member ID' : 'Alumni ID'}</span>
+            <span className="font-mono text-lg font-semibold text-orange-600 dark:text-orange-400">{profile.memberId || profile.alumniId}</span>
+          </div>
+        )}
         <EntityForm fields={ACCOUNT_FIELDS} values={values} onChange={(n, v) => setValues((s) => setPath(s, n, v))} disabled={saving} />
         <p className="mt-3 text-xs text-subtle">Signed in as <span className="font-medium text-body">{user.email}</span>. Ask an admin if you need to change your email.</p>
       </Card>

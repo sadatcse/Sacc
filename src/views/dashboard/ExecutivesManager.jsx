@@ -1,10 +1,11 @@
 'use client';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { FaPlus, FaExternalLinkAlt, FaUserGraduate } from 'react-icons/fa';
+import { FaPlus, FaExternalLinkAlt, FaUserGraduate, FaTags, FaTrash, FaArrowUp, FaArrowDown } from 'react-icons/fa';
 import useApi from '@/hooks/useApi';
 import { SOCIAL_LINKS } from '@/config/socialLinks';
-import { apiSecure } from '@/lib/api-client';
+import { apiSecure, apiError } from '@/lib/api-client';
+import { BUILTIN_COMMITTEE_TYPES, DEFAULT_COMMITTEE_TYPES, MAX_COMMITTEE_TYPES, committeeTypeOf } from '@/config/committee';
 import PageTitle from '@/components/dashboard/PageTitle';
 import DataTable from '@/components/dashboard/DataTable';
 import CrudModal from '@/components/dashboard/CrudModal';
@@ -12,6 +13,8 @@ import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import Modal from '@/components/ui/Modal';
+import { Input } from '@/components/forms/FormField';
 import { formatStudentId } from '@/lib/student-id';
 
 const KIND_OPTIONS = [{ value: 'student', label: 'Student' }, { value: 'faculty', label: 'Faculty' }];
@@ -60,15 +63,91 @@ const personFields = (values) => [
   })),
 ];
 
-const TYPE_OPTIONS = [{ value: 'executive', label: 'Student Executive' }, { value: 'advisor', label: 'Faculty Advisor' }];
-
-const positionFields = (people) => [
+const positionFields = (people, types) => [
   { name: 'executive', label: 'Person', type: 'select', required: true, options: [{ value: '', label: 'Choose…' }, ...people.map((p) => ({ value: p._id, label: p.name }))] },
   { name: 'role', label: 'Role', required: true, placeholder: 'President' },
   { name: 'year', label: 'Year', type: 'number', required: true },
-  { name: 'type', label: 'Type', type: 'select', options: TYPE_OPTIONS },
+  { name: 'type', label: 'Type', type: 'select', options: types.map((t) => ({ value: t.value, label: t.label })), help: 'Need another type? Use “Manage types”.' },
   { name: 'order', label: 'Display order', type: 'number', help: 'Lower numbers show first (President = 0).' },
 ];
+
+const TYPE_COLORS = { advisor: 'amber', executive: 'blue' };
+
+// Committee types: add, rename, reorder, remove. Each type is its own group on /executives (in this order).
+function TypesModal({ types, onSaved, onClose }) {
+  const [rows, setRows] = useState(() => types.map((t) => ({ ...t })));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const update = (i, patch) => setRows((r) => r.map((row, j) => (j === i ? { ...row, ...patch } : row)));
+  const move = (i, d) => setRows((r) => {
+    const next = [...r];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    return next;
+  });
+
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await apiSecure.put('/settings/committee', { types: rows });
+      await onSaved(res.data.data.types);
+    } catch (err) {
+      setError(apiError(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      size="lg"
+      title="Committee types"
+      onClose={busy ? undefined : onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button onClick={save} disabled={busy || rows.some((r) => !r.label.trim())}>{busy ? 'Saving…' : 'Save types'}</Button>
+        </>
+      }
+    >
+      <p className="mb-4 text-sm text-muted">
+        Each type is a separate group on the Executives page, shown in this order. “Faculty Advisor” and “Student Executive” can be renamed but not removed — advisors sign the certificates, student executives receive them.
+      </p>
+      <ul className="space-y-3">
+        {rows.map((row, i) => {
+          const builtin = BUILTIN_COMMITTEE_TYPES.includes(row.value);
+          return (
+            <li key={row.value || `new-${i}`} className="rounded-lg border border-line/10 bg-canvas-2 p-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input label="Name (one person)" name={`type-label-${i}`} required value={row.label} onChange={(e) => update(i, { label: e.target.value })} disabled={busy} placeholder="e.g. Advisory Council Member" />
+                <Input label="Group title on the website" name={`type-heading-${i}`} value={row.heading || ''} onChange={(e) => update(i, { heading: e.target.value })} disabled={busy} placeholder="e.g. Advisory Council" />
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-subtle">
+                {builtin ? (
+                  <span>Built-in · {row.value === 'advisor' ? 'signs certificates' : 'gets a certificate'}</span>
+                ) : (
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={Boolean(row.certificate)} onChange={(e) => update(i, { certificate: e.target.checked })} disabled={busy} />
+                    Gets a student executive certificate
+                  </label>
+                )}
+                <div className="flex gap-1">
+                  <Button size="sm" variant="ghost" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label="Move up"><FaArrowUp /></Button>
+                  <Button size="sm" variant="ghost" disabled={busy || i === rows.length - 1} onClick={() => move(i, 1)} aria-label="Move down"><FaArrowDown /></Button>
+                  {!builtin && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRows((r) => r.filter((_, j) => j !== i))}><FaTrash /> Remove</Button>}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <Alert type="error" className="mt-3">{error}</Alert>
+      <Button variant="secondary" size="sm" className="mt-3" disabled={busy || rows.length >= MAX_COMMITTEE_TYPES} onClick={() => setRows((r) => [...r, { value: '', label: '', heading: '', certificate: false }])}>
+        <FaPlus /> Add type
+      </Button>
+    </Modal>
+  );
+}
 
 // Highlights required details that haven't been filled in yet
 function Missing() {
@@ -78,6 +157,9 @@ function Missing() {
 export default function ExecutivesManager() {
   const people = useApi('/executives?all=1', { initialData: [], select: (res) => res.data || [] });
   const positions = useApi('/committee', { initialData: [], select: (res) => res.data || [] });
+  const committeeSetting = useApi('/settings/committee', { select: (res) => res.data });
+  const types = committeeSetting.data?.types || DEFAULT_COMMITTEE_TYPES;
+  const [editingTypes, setEditingTypes] = useState(false);
   const years = useMemo(() => [...new Set(positions.data.map((p) => p.year))].sort((a, b) => b - a), [positions.data]);
   const [chosenYear, setYear] = useState(null);
   const year = chosenYear ?? years[0] ?? new Date().getFullYear();
@@ -131,7 +213,7 @@ export default function ExecutivesManager() {
     { key: 'order', header: '#', className: 'w-12 text-faint' },
     { key: 'person', header: 'Person', render: (p) => <span className="font-medium text-ink">{p.executive?.name || '—'}</span> },
     { key: 'role', header: 'Role' },
-    { key: 'type', header: 'Type', render: (p) => <Badge color={p.type === 'advisor' ? 'amber' : 'blue'}>{p.type}</Badge> },
+    { key: 'type', header: 'Type', render: (p) => <Badge color={TYPE_COLORS[p.type] || 'green'}>{committeeTypeOf(types, p.type).label}</Badge> },
   ];
 
   const peopleColumns = [
@@ -183,6 +265,7 @@ export default function ExecutivesManager() {
         description="Committee members per year, and the people who served."
         actions={
           <>
+            <Button variant="secondary" onClick={() => setEditingTypes(true)} disabled={!committeeSetting.data}><FaTags /> Manage types</Button>
             <Button variant="secondary" onClick={() => setEditingPerson({ kind: 'student', shift: '' })}><FaPlus /> Add person</Button>
             <Button onClick={() => setEditingPosition({ year, type: 'executive', order: committee.length })} disabled={!people.data.length}>
               <FaPlus /> Add to committee
@@ -191,7 +274,7 @@ export default function ExecutivesManager() {
         }
       />
 
-      <Alert type="error" className="mb-4">{people.error || positions.error}</Alert>
+      <Alert type="error" className="mb-4">{people.error || positions.error || committeeSetting.error}</Alert>
 
       <Card
         className="mb-6 p-0"
@@ -255,12 +338,24 @@ export default function ExecutivesManager() {
         />
       )}
 
+      {editingTypes && (
+        <TypesModal
+          types={types}
+          onClose={() => setEditingTypes(false)}
+          onSaved={async (saved) => {
+            committeeSetting.setData({ types: saved });
+            setEditingTypes(false);
+            setNotice('Committee types saved.');
+          }}
+        />
+      )}
+
       {editingPosition && (
         <CrudModal
           key={editingPosition._id || 'new-position'}
           open
           title={editingPosition._id ? 'Edit committee position' : `Add to ${year} committee`}
-          fields={positionFields(people.data)}
+          fields={positionFields(people.data, types)}
           initial={editingPosition}
           onSubmit={savePosition}
           onDelete={editingPosition._id ? removePosition : undefined}

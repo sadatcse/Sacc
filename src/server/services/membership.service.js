@@ -12,6 +12,7 @@ import { methodsFor, missingTransferFields } from '@/config/payment-methods';
 import { ensureMembershipPayment, removeMembershipPayment } from '@/server/services/payment.service';
 import { addYears, membershipPeriod } from '@/lib/membership';
 import { MEMBERSHIP_TERM_YEARS } from '@/config/membership';
+import { assignMissingIds, cleanIdInput } from '@/server/services/club-id.service';
 import { HttpError } from '@/server/http';
 import { assertId, notFound, str, toPlain } from '@/server/validate';
 import { escapeRegex } from '@/lib/utils';
@@ -149,8 +150,9 @@ export async function listApplications({ status, search } = {}) {
   if (STATUS_VALUES.includes(status)) filter.status = status;
   if (search) {
     const re = new RegExp(escapeRegex(search), 'i');
-    filter.$or = [{ firstName: re }, { lastName: re }, { studentId: re }, ...studentIdSearch(search), { personalEmail: re }, { phone: re }, { transactionId: re }, { batch: re }];
+    filter.$or = [{ firstName: re }, { lastName: re }, { studentId: re }, { memberId: re }, ...studentIdSearch(search), { personalEmail: re }, { phone: re }, { transactionId: re }, { batch: re }];
   }
+  await assignMissingIds('member'); // approved members from before Member IDs existed
   const rows = await MembershipApplication.find(filter).sort({ createdAt: -1 }).limit(2000).populate('reviewedBy', 'name').lean();
   return toPlain(rows.map(withPeriod));
 }
@@ -174,7 +176,7 @@ function parseDate(value, label) {
   return d;
 }
 
-// Body: { status?, adminNote?, gender?, joinedAt?, expiresAt? } (dates as YYYY-MM-DD)
+// Body: { status?, adminNote?, gender?, joinedAt?, expiresAt?, memberId? } (dates as YYYY-MM-DD; memberId '' → a new one is given)
 export async function reviewApplication(id, input = {}, { userId } = {}) {
   assertId(id, 'application');
   const $set = {};
@@ -195,15 +197,25 @@ export async function reviewApplication(id, input = {}, { userId } = {}) {
   if (input.joinedAt) $set.joinedAt = parseDate(input.joinedAt, 'Join date');
   if (input.expiresAt) $set.expiresAt = parseDate(input.expiresAt, 'Valid until');
   if ($set.joinedAt && $set.expiresAt && $set.expiresAt <= $set.joinedAt) throw new HttpError(400, '“Valid until” must be after the join date.');
+  if ('memberId' in input) {
+    const idUpdate = await cleanIdInput('member', input.memberId, id);
+    Object.assign($set, idUpdate.$set);
+    Object.assign($unset, idUpdate.$unset);
+  }
   const before = await MembershipApplication.findById(id).select('status joinedAt expiresAt').lean();
   if (!before) throw notFound('Application');
   // First approval starts the membership: one year from today
   if ($set.status === 'approved' && !before.joinedAt && !$set.joinedAt) $set.joinedAt = new Date();
   if ($set.status === 'approved' && !before.expiresAt && !$set.expiresAt) $set.expiresAt = addYears($set.joinedAt || before.joinedAt, MEMBERSHIP_TERM_YEARS);
-  const row = await MembershipApplication.findByIdAndUpdate(id, { $set, ...(Object.keys($unset).length && { $unset }) }, { returnDocument: 'after', runValidators: true })
+  let row = await MembershipApplication.findByIdAndUpdate(id, { $set, ...(Object.keys($unset).length && { $unset }) }, { returnDocument: 'after', runValidators: true })
     .populate('reviewedBy', 'name')
     .lean();
   if (!row) throw notFound('Application');
+  // Approved members always have a Member ID (given now if this approval is the first, or the admin cleared it)
+  if (row.status === 'approved' && !row.memberId) {
+    await assignMissingIds('member');
+    row = await MembershipApplication.findById(id).populate('reviewedBy', 'name').lean();
+  }
   // The member's login follows the decision: approved → active; un-approved → back to pending
   // (only for an account this application created — never for someone's existing account)
   if (row.user && row.status !== before.status) {

@@ -100,7 +100,7 @@ function MembershipCard({ membership, pendingRenewal }) {
             {expired ? 'Membership expired' : 'Active member'}
           </p>
           <p className="mt-1 text-sm text-muted">
-            {membership.name} · ID {formatStudentId(membership.studentId)} · {membership.batch}
+            {membership.name}{membership.memberId && ` · Member ID ${membership.memberId}`} · ID {formatStudentId(membership.studentId)} · {membership.batch}
           </p>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">

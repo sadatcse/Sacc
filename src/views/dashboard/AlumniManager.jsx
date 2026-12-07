@@ -21,6 +21,7 @@ import { formatStudentId } from '@/lib/student-id';
 // Same fields alumni edit themselves (src/config/profiles.js), plus admin-only ones
 const FIELDS = [
   { name: 'name', label: 'Full name', required: true },
+  { name: 'alumniId', label: 'Alumni ID', placeholder: 'Given automatically on approval', help: 'Unique, e.g. SACC-A-2024-0001. Leave empty to get the next free one.' },
   { name: 'featured', label: 'Club position badge', placeholder: "President '24", help: 'Highlighted on the directory card and profile.' },
   ...PROFILE_CONFIG.alumni.fields.flatMap((f) => {
     if (f.type === 'heading') return [{ type: 'heading', label: f.label }];
@@ -109,7 +110,7 @@ export default function AlumniManager() {
       (a) =>
         (approved === 'all' || a.approved === (approved === 'yes')) &&
         (featured === 'all' || Boolean(a.spotlight) === (featured === 'yes')) &&
-        (!q || [a.name, a.batch, a.jobTitle, a.company, a.user?.email].some((f) => f?.toLowerCase().includes(q)))
+        (!q || [a.name, a.alumniId, a.batch, a.jobTitle, a.company, a.user?.email].some((f) => f?.toLowerCase().includes(q)))
     );
   }, [rows, search, approved, featured]);
   const featuredCount = rows.filter((a) => a.spotlight).length;
@@ -178,6 +179,7 @@ export default function AlumniManager() {
       render: (a) => (
         <div>
           <p className="font-medium text-ink">{a.name}</p>
+          {a.alumniId && <p className="font-mono text-xs font-semibold text-orange-600 dark:text-orange-400">{a.alumniId}</p>}
           <p className="text-xs text-subtle">{a.user ? `Account: ${a.user.email}` : 'No login (added by admin)'}</p>
           {a.approved && a.slug && (
             <a href={`/alumni/${a.slug}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-xs text-primary-600 hover:underline dark:text-primary-400">
@@ -232,7 +234,7 @@ export default function AlumniManager() {
         <FilterBar
           search={search}
           onSearch={setSearch}
-          placeholder="Search name, batch, company…"
+          placeholder="Search name, alumni ID, batch, company…"
           filters={[
             { key: 'approved', value: approved, onChange: setApproved, options: [{ value: 'all', label: 'All' }, { value: 'yes', label: 'Listed' }, { value: 'no', label: 'Pending' }] },
             { key: 'featured', value: featured, onChange: setFeatured, options: [{ value: 'all', label: 'Featured & others' }, { value: 'yes', label: 'Featured only' }, { value: 'no', label: 'Not featured' }] },

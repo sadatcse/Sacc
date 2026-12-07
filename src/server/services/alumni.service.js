@@ -4,6 +4,7 @@ import connectDB from '@/lib/db';
 import AlumniProfile from '@/models/AlumniProfile';
 import '@/models/User'; // registers the model for populate('user')
 import { HttpError } from '@/server/http';
+import { assignMissingIds, cleanIdInput } from '@/server/services/club-id.service';
 import { assertId, clean, links as cleanLinks, notFound, str, toPlain } from '@/server/validate';
 import { escapeRegex } from '@/lib/utils';
 import { studentIdSearch } from '@/lib/student-id';
@@ -52,7 +53,7 @@ function toDirectoryEntry(a, { withContact = false } = {}) {
 
 // Public profile — private fields (user link, approval flag, student ID, hidden email) removed
 function toPublicProfile(a) {
-  const { user, approved, hideProfile, spotlight: _spotlight, showEmail, showPhone, phone, studentId, links = {}, ...rest } = a;
+  const { user, approved, hideProfile, spotlight: _spotlight, alumniId: _alumniId, showEmail, showPhone, phone, studentId, links = {}, ...rest } = a;
   const contact = sharedContact(a);
   return toPlain({ ...rest, links: { ...socialLinks(a), email: contact.email }, phone: contact.phone });
 }
@@ -105,8 +106,9 @@ export async function listAlumni({ approved, search } = {}) {
   if (approved === 'no') filter.approved = false;
   if (search) {
     const re = new RegExp(escapeRegex(search), 'i');
-    filter.$or = [{ name: re }, { company: re }, { jobTitle: re }, { batch: re }, { studentId: re }, ...studentIdSearch(search)];
+    filter.$or = [{ name: re }, { company: re }, { jobTitle: re }, { batch: re }, { studentId: re }, { alumniId: re }, ...studentIdSearch(search)];
   }
+  await assignMissingIds('alumni'); // approved alumni from before Alumni IDs existed
   const rows = await AlumniProfile.find(filter).sort({ approved: 1, name: 1 }).populate('user', 'email status').lean();
   return toPlain(rows);
 }
@@ -114,18 +116,26 @@ export async function listAlumni({ approved, search } = {}) {
 export async function createAlumni(input) {
   const data = clean(input, FIELDS);
   if (!data.name) throw new HttpError(400, 'Name is required.');
-  const row = await AlumniProfile.create({ approved: true, ...data });
-  return toPlain(row.toObject());
+  const idUpdate = 'alumniId' in input ? await cleanIdInput('alumni', input.alumniId) : {};
+  const row = await AlumniProfile.create({ approved: true, ...data, ...idUpdate.$set });
+  await assignMissingIds('alumni');
+  return toPlain(await AlumniProfile.findById(row._id).lean());
 }
 
 export async function updateAlumni(id, input) {
   assertId(id, 'alumni');
   const data = clean(input, FIELDS);
   if (data.name === '') throw new HttpError(400, 'Name cannot be empty.');
-  const row = await AlumniProfile.findByIdAndUpdate(id, { $set: data }, { returnDocument: 'after', runValidators: true })
+  // Alumni ID typed by an admin ('' → a new one is given while the entry is approved)
+  const idUpdate = 'alumniId' in input ? await cleanIdInput('alumni', input.alumniId, id) : {};
+  let row = await AlumniProfile.findByIdAndUpdate(id, { $set: { ...data, ...idUpdate.$set }, ...(idUpdate.$unset && { $unset: idUpdate.$unset }) }, { returnDocument: 'after', runValidators: true })
     .populate('user', 'email status')
     .lean();
   if (!row) throw notFound('Alumni entry');
+  if (row.approved && !row.alumniId) {
+    await assignMissingIds('alumni');
+    row = await AlumniProfile.findById(id).populate('user', 'email status').lean();
+  }
   if (!row.slug) row.slug = await ensureAlumniSlug(id);
   return toPlain(row);
 }

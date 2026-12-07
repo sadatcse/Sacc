@@ -27,11 +27,11 @@ export async function listMembers({ batch, gender, search } = {}, viewer) {
   if (['male', 'female'].includes(gender)) filter.gender = gender;
   if (search) {
     const re = new RegExp(escapeRegex(str(search, 80)), 'i');
-    filter.$or = [{ firstName: re }, { lastName: re }, { studentId: re }, ...studentIdSearch(search), { department: re }];
+    filter.$or = [{ firstName: re }, { lastName: re }, { studentId: re }, { memberId: re }, ...studentIdSearch(search), { department: re }];
   }
   const [rows, batches, totals] = await Promise.all([
     MembershipApplication.find(filter)
-      .select('firstName lastName studentId department batch shift gender phone personalEmail facebook bloodGroup user status reviewedAt createdAt joinedAt expiresAt')
+      .select('memberId firstName lastName studentId department batch shift gender phone personalEmail facebook bloodGroup user status reviewedAt createdAt joinedAt expiresAt')
       .sort({ batch: -1, firstName: 1 })
       .limit(2000)
       .lean(),
@@ -51,6 +51,7 @@ export async function listMembers({ batch, gender, search } = {}, viewer) {
       _id: String(m._id),
       name: `${m.firstName} ${m.lastName}`.trim(),
       studentId: m.studentId,
+      memberId: m.memberId || '',
       department: m.department,
       batch: m.batch,
       shift: m.shift,
