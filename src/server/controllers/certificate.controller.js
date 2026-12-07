@@ -37,17 +37,24 @@ export async function remove({ params }) {
   return ok(await certificates.deleteCertificate(params.id), 'Certificate deleted.');
 }
 
-// Admin or the certificate holder: the PDF (inline; ?download=1 → save as file)
-export async function pdf({ params, query, session }) {
-  const { bytes, fileName } = await certificates.renderPdf(params.code, session);
-  return new NextResponse(bytes, {
+const pdfResponse = ({ bytes, fileName }, download) =>
+  new NextResponse(bytes, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `${query.get('download') ? 'attachment' : 'inline'}; filename="${fileName}"`,
+      'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${fileName}"`,
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
     },
   });
+
+// Admin: ?year=2026 → every issued (not revoked) certificate of the year in one PDF (?download=1 → save as file)
+export async function yearPdf({ query }) {
+  return pdfResponse(await certificates.renderYearPdf(query.get('year')), query.get('download'));
+}
+
+// Admin or the certificate holder: the PDF (inline; ?download=1 → save as file)
+export async function pdf({ params, query, session }) {
+  return pdfResponse(await certificates.renderPdf(params.code, session), query.get('download'));
 }
 
 // Signed in: own certificates (Account → Certificates)

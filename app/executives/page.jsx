@@ -1,4 +1,4 @@
-import { FaUserGraduate, FaUsers } from 'react-icons/fa';
+import { FaUserGraduate, FaUserTie, FaUsers } from 'react-icons/fa';
 import { siteConfig } from '@/config/site';
 import { getCommittee, getYears } from '@/server/services/executive.service';
 import DarkPageHeader from '@/components/ui/DarkPageHeader';
@@ -65,7 +65,9 @@ export default async function Page({ searchParams }) {
 
         {/* key={year} replays the entrance animation when switching years */}
         <div key={year} className="container max-w-7xl 2xl:max-w-screen-2xl py-12">
-          <Group icon={FaUserGraduate} title="Faculty Advisors" members={advisors} />
+          {/* Advisor roles held by former student leaders show as their own group */}
+          <Group icon={FaUserGraduate} title="Faculty Advisors" members={advisors.filter((m) => m.kind === 'faculty')} />
+          <Group icon={FaUserTie} title="Advisory Council" members={advisors.filter((m) => m.kind !== 'faculty')} />
           <Group icon={FaUsers} title="Student Executives" members={executives} />
         </div>
       </div>

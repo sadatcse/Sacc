@@ -12,7 +12,7 @@ import CommitteePosition from '@/models/CommitteePosition';
 import StudentProfile from '@/models/StudentProfile';
 import AlumniProfile from '@/models/AlumniProfile';
 import { siteConfig } from '@/config/site';
-import { certificatePdf, pdfSafe } from '@/lib/certificate-pdf';
+import { certificatePdf, certificatesPdf, pdfSafe } from '@/lib/certificate-pdf';
 import { todayInTimeZone } from '@/lib/timezone';
 import { getSetting } from '@/server/services/settings.service';
 import { getYears } from '@/server/services/executive.service';
@@ -296,6 +296,39 @@ export async function getCertificatesForUser(userId) {
   return rows.map(toClient);
 }
 
+// Signature images of everyone who signs these certificates: executive id → { data, contentType }
+async function signaturesOf(certs) {
+  const ids = [...new Set(certs.flatMap((c) => c.signers.map((s) => s.executive && String(s.executive)).filter(Boolean)))];
+  const people = await Executive.find({ _id: { $in: ids } }).select('+signature.data signature.contentType').lean();
+  return Object.fromEntries(
+    people.filter((p) => p.signature?.data).map((p) => [String(p._id), { data: Buffer.from(p.signature.data.buffer ?? p.signature.data), contentType: p.signature.contentType }])
+  );
+}
+
+const pageOf = (cert, template, signatures) => ({
+  certificate: cert,
+  template,
+  signatures,
+  club: siteConfig.certificateName,
+  verifyUrl: `${siteConfig.url.replace(/\/$/, '')}${verifyPath(cert.code)}`,
+});
+
+// Admin: every valid (not revoked) certificate of a year in one PDF, one page each, in committee order
+export async function renderYearPdf(yearInput) {
+  await connectDB();
+  const year = Number(yearInput);
+  if (!Number.isInteger(year) || year < 1990 || year > 2100) throw new HttpError(400, 'Choose a committee year.');
+  const certs = await Certificate.find({ year, revoked: false }).lean();
+  if (!certs.length) throw new HttpError(404, `No issued certificates for ${year} yet.`);
+  // Same order as the dashboard list (committee display order); anyone no longer listed goes last, by name
+  const order = new Map((await studentExecutivesFor(year)).map(({ person }, i) => [String(person._id), i]));
+  const rank = (c) => order.get(String(c.executive)) ?? Number.MAX_SAFE_INTEGER;
+  certs.sort((a, b) => rank(a) - rank(b) || a.recipient.name.localeCompare(b.recipient.name));
+  const [signatures, template] = await Promise.all([signaturesOf(certs), getSetting('certificate')]);
+  const bytes = await certificatesPdf(certs.map((c) => pageOf(c, template, signatures)), { title: `Executive Committee ${year} - certificates`, club: siteConfig.certificateName });
+  return { bytes, fileName: `executive-committee-${year}-certificates.pdf`, count: certs.length };
+}
+
 // PDF bytes + a file name — admins, or the person the certificate belongs to. Revoked certificates have no PDF.
 export async function renderPdf(code, session) {
   await connectDB();
@@ -306,21 +339,8 @@ export async function renderPdf(code, session) {
     if (!own.some((id) => String(id) === String(cert.executive))) throw new HttpError(403, 'Only the certificate holder can open this certificate.');
   }
   if (cert.revoked) throw new HttpError(410, 'This certificate has been revoked.');
-  const ids = cert.signers.map((s) => s.executive).filter(Boolean);
-  const [people, template] = await Promise.all([
-    Executive.find({ _id: { $in: ids } }).select('+signature.data signature.contentType').lean(),
-    getSetting('certificate'),
-  ]);
-  const signatures = Object.fromEntries(
-    people.filter((p) => p.signature?.data).map((p) => [String(p._id), { data: Buffer.from(p.signature.data.buffer ?? p.signature.data), contentType: p.signature.contentType }])
-  );
-  const bytes = await certificatePdf({
-    certificate: cert,
-    template,
-    signatures,
-    club: siteConfig.certificateName,
-    verifyUrl: `${siteConfig.url.replace(/\/$/, '')}${verifyPath(cert.code)}`,
-  });
+  const [signatures, template] = await Promise.all([signaturesOf([cert]), getSetting('certificate')]);
+  const bytes = await certificatePdf(pageOf(cert, template, signatures));
   const fileName = `${pdfSafe(cert.recipient.name).replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'certificate'}-${cert.year}-certificate.pdf`;
   return { bytes, fileName };
 }

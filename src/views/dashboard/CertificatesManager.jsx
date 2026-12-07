@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { FaCertificate, FaFilePdf, FaSyncAlt, FaPen, FaUpload, FaTrash, FaExternalLinkAlt, FaPlus, FaArrowUp, FaArrowDown, FaUndo, FaUserEdit } from 'react-icons/fa';
+import { FaCertificate, FaFilePdf, FaSyncAlt, FaPen, FaUpload, FaTrash, FaExternalLinkAlt, FaPlus, FaArrowUp, FaArrowDown, FaUndo, FaUserEdit, FaDownload } from 'react-icons/fa';
 import useApi from '@/hooks/useApi';
 import { apiError, apiSecure } from '@/lib/api-client';
 import PageTitle from '@/components/dashboard/PageTitle';
@@ -195,6 +195,7 @@ export default function CertificatesManager() {
   const executives = data?.executives || [];
   const signers = data?.signers || [];
   const issuedCount = executives.filter((e) => e.certificate).length;
+  const validCount = executives.filter((e) => e.certificate && !e.certificate.revoked).length;
 
   const run = async (fn) => {
     setBusy(true);
@@ -314,6 +315,19 @@ export default function CertificatesManager() {
         actions={
           <>
             <Button variant="secondary" onClick={() => setEditingWording(true)} disabled={!data}><FaPen /> Edit wording</Button>
+            {validCount > 0 ? (
+              <Button
+                variant="secondary"
+                href={`/api/certificates/print?year=${data.year}&download=1`}
+                download
+                prefetch={false}
+                title={`All ${validCount} issued certificates of ${data.year} in one PDF (one page each; revoked ones left out)`}
+              >
+                <FaDownload /> Download all ({validCount})
+              </Button>
+            ) : (
+              <Button variant="secondary" disabled title="Issue certificates first"><FaDownload /> Download all</Button>
+            )}
             <Button onClick={() => issue({})} disabled={!data || busy || !signers.length || issuedCount === executives.length}>
               <FaCertificate /> Issue all{executives.length > issuedCount ? ` (${executives.length - issuedCount})` : ''}
             </Button>
