@@ -31,6 +31,6 @@ export async function update({ req, params }) {
 }
 
 export async function remove({ params }) {
-  await alumni.deleteAlumni(params.id);
-  return ok(undefined, 'Alumni entry deleted.');
+  const { name, restoredStudent } = await alumni.deleteAlumni(params.id);
+  return ok({ restoredStudent }, restoredStudent ? `${name} is a student again — alumni entry removed and their login is a student login again.` : 'Alumni entry deleted.');
 }

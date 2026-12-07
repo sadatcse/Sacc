@@ -14,6 +14,7 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
 import Modal from '@/components/ui/Modal';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/forms/FormField';
 import { formatStudentId } from '@/lib/student-id';
 
@@ -166,6 +167,9 @@ export default function ExecutivesManager() {
   const [editingPerson, setEditingPerson] = useState(null);
   const [editingPosition, setEditingPosition] = useState(null);
   const [converting, setConverting] = useState(null);
+  const [reverting, setReverting] = useState(null); // person whose Convert to Alumni is being undone
+  const [revertBusy, setRevertBusy] = useState(false);
+  const [revertError, setRevertError] = useState('');
   const [notice, setNotice] = useState('');
 
   // Creates (or links) the person's alumni entry from their executive details; the photo, links and
@@ -175,6 +179,22 @@ export default function ExecutivesManager() {
     setNotice(`${converting.name}: ${res.data.message}`);
     setConverting(null);
     await people.reload();
+  };
+
+  const revertAlumni = async () => {
+    setRevertBusy(true);
+    setRevertError('');
+    try {
+      const res = await apiSecure.delete(`/executives/${reverting._id}/alumni`);
+      setNotice(res.data.message);
+      setReverting(null);
+      await people.reload();
+    } catch (err) {
+      setRevertError(apiError(err));
+      setReverting(null);
+    } finally {
+      setRevertBusy(false);
+    }
   };
 
   const committee = positions.data.filter((p) => p.year === year).sort((a, b) => a.order - b.order);
@@ -240,9 +260,22 @@ export default function ExecutivesManager() {
         p.kind === 'faculty' ? (
           '—'
         ) : p.alumni ? (
-          <Link href="/dashboard/alumni" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 text-xs font-medium text-green-600 hover:underline dark:text-green-400">
-            <FaUserGraduate aria-hidden /> Alumni ✓
-          </Link>
+          <span className="flex flex-col items-start gap-1">
+            <Link href="/dashboard/alumni" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 text-xs font-medium text-green-600 hover:underline dark:text-green-400">
+              <FaUserGraduate aria-hidden /> Alumni ✓
+            </Link>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setReverting(p);
+              }}
+              className="text-xs font-medium text-red-600 hover:underline dark:text-red-400"
+              title="Converted by mistake? Make them a student again"
+            >
+              Revert
+            </button>
+          </span>
         ) : (
           <button
             type="button"
@@ -306,6 +339,7 @@ export default function ExecutivesManager() {
       </Card>
 
       <Alert type="success" className="mb-4">{notice}</Alert>
+      <Alert type="error" className="mb-4">{revertError}</Alert>
       <Card className="p-0" title={<span className="block px-5 pt-5">People ({people.data.length})</span>}>
         <DataTable columns={peopleColumns} rows={people.data} loading={people.loading} onRowClick={(p) => setEditingPerson(p)} emptyTitle="No people yet" />
       </Card>
@@ -337,6 +371,16 @@ export default function ExecutivesManager() {
           onClose={() => setConverting(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(reverting)}
+        title={`Revert ${reverting?.name || ''} to student?`}
+        message="Their alumni entry is deleted (profile, Alumni ID, directory listing). If their login was switched to alumni, it becomes a student login again. Their executive details and committee history stay."
+        confirmLabel="Revert"
+        loading={revertBusy}
+        onConfirm={revertAlumni}
+        onCancel={() => setReverting(null)}
+      />
 
       {editingTypes && (
         <TypesModal

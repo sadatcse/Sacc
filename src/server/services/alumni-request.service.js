@@ -10,7 +10,7 @@ import Executive from '@/models/Executive';
 import CommitteePosition from '@/models/CommitteePosition';
 import { HttpError } from '@/server/http';
 import { assertId, clean, links as cleanLinks, notFound, str, toPlain } from '@/server/validate';
-import { ensureAlumniSlug } from '@/server/services/alumni.service';
+import { deleteAlumni, ensureAlumniSlug } from '@/server/services/alumni.service';
 import { assignMissingIds } from '@/server/services/club-id.service';
 
 // ---------- shared: create or link the alumni profile ----------
@@ -150,6 +150,31 @@ export async function convertExecutive(id, input = {}) {
   const slug = await ensureAlumniSlug(entry._id);
   await assignMissingIds('alumni');
   return { alumniId: String(entry._id), slug, name: entry.name, linkedAccount: Boolean(linkedUser) };
+}
+
+// Undo "Convert to Alumni" (clicked by mistake): removes the person's alumni entry and, if their login was turned
+// into an alumni login, makes it a student login again → { name, restoredStudent }
+export async function revertExecutive(id) {
+  assertId(id, 'executive');
+  const exec = await Executive.findById(id).select('studentId user').lean();
+  if (!exec) throw notFound('Executive');
+  const entryId = (await alumniEntriesForExecutives([exec]))[String(exec._id)];
+  if (!entryId) throw new HttpError(404, 'This person has no alumni entry.');
+  return deleteAlumni(entryId);
+}
+
+// { executiveId: alumni entry _id } for executives who already are alumni
+async function alumniEntriesForExecutives(executives) {
+  const ids = executives.map((e) => e.studentId).filter(Boolean);
+  const users = executives.map((e) => e.user).filter(Boolean);
+  if (!ids.length && !users.length) return {};
+  const rows = await AlumniProfile.find({ $or: [{ studentId: { $in: ids } }, { user: { $in: users } }] }).select('studentId user').lean();
+  const out = {};
+  for (const e of executives) {
+    const hit = rows.find((r) => (e.studentId && r.studentId === e.studentId) || (e.user && String(r.user) === String(e.user)));
+    if (hit) out[String(e._id)] = String(hit._id);
+  }
+  return out;
 }
 
 // Alumni entry ids for executives (by student ID or linked account) — shows "Alumni ✓" in the dashboard

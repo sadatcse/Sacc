@@ -19,3 +19,9 @@ export async function convertExecutive({ req, params }) {
   const result = await requests.convertExecutive(params.id, await readJson(req));
   return ok(result, result.linkedAccount ? 'Converted — their login is now an alumni account too.' : 'Alumni entry created.');
 }
+
+// Admin: Dashboard → Executives → Revert (undo Convert to Alumni)
+export async function revertExecutive({ params }) {
+  const { name, restoredStudent } = await requests.revertExecutive(params.id);
+  return ok({ restoredStudent }, restoredStudent ? `${name} is a student again — alumni entry removed, login switched back to student.` : `${name}'s alumni entry removed.`);
+}

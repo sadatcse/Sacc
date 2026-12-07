@@ -2,7 +2,7 @@
 // Public: /alumni (directory) and /alumni/<slug> (profile page) — approved entries only.
 import connectDB from '@/lib/db';
 import AlumniProfile from '@/models/AlumniProfile';
-import '@/models/User'; // registers the model for populate('user')
+import User from '@/models/User'; // also registers the model for populate('user')
 import { HttpError } from '@/server/http';
 import { assignMissingIds, cleanIdInput } from '@/server/services/club-id.service';
 import { assertId, clean, links as cleanLinks, notFound, str, toPlain } from '@/server/validate';
@@ -140,12 +140,26 @@ export async function updateAlumni(id, input) {
   return toPlain(row);
 }
 
+// Deletes an entry (Dashboard → Alumni, or Executives → Revert). A linked alumni login becomes a student login,
+// so nobody is left with an alumni login and no alumni profile; delete the user in Dashboard → Users if the
+// login isn't needed at all. → { name, restoredStudent }
 export async function deleteAlumni(id) {
   assertId(id, 'alumni');
   const row = await AlumniProfile.findById(id);
   if (!row) throw notFound('Alumni entry');
-  if (row.user) throw new HttpError(400, 'This entry belongs to an alumni account — hide it (unapprove) or delete the user instead.');
+  let restoredStudent = false;
+  if (row.user) {
+    const user = await User.findById(row.user);
+    if (user) {
+      if (user.role === 'alumni') {
+        user.role = 'student';
+        await user.save();
+        restoredStudent = true;
+      }
+    }
+  }
   await row.deleteOne();
+  return { name: row.name, restoredStudent };
 }
 
 export async function countAlumni() {

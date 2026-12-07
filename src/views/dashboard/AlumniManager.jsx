@@ -103,6 +103,7 @@ export default function AlumniManager() {
   const [featured, setFeatured] = useState('all');
   const [editing, setEditing] = useState(null);
   const [actionError, setActionError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -129,9 +130,10 @@ export default function AlumniManager() {
   };
 
   const remove = async () => {
-    await apiSecure.delete(`/alumni/${editing._id}`);
+    const res = await apiSecure.delete(`/alumni/${editing._id}`);
     setRows((list) => list.filter((a) => a._id !== editing._id));
     setEditing(null);
+    setNotice(res.data.message);
   };
 
   const toggleApproved = async (row, e) => {
@@ -226,6 +228,7 @@ export default function AlumniManager() {
 
       <AlumniRequests onApproved={reload} />
       <Alert type="error" className="mb-4">{error || actionError}</Alert>
+      <Alert type="success" className="mb-4">{notice}</Alert>
       {featuredCount > FEATURED_LIMIT && (
         <Alert type="warning" className="mb-4">{featuredCount} alumni are featured — the slideshow shows the {FEATURED_LIMIT} most recently updated. Unstar some to choose.</Alert>
       )}
@@ -253,8 +256,13 @@ export default function AlumniManager() {
           fields={FIELDS}
           initial={editing}
           onSubmit={save}
-          onDelete={editing._id && !editing.user ? remove : undefined}
-          deleteLabel="Delete entry"
+          onDelete={editing._id ? remove : undefined}
+          deleteLabel={editing.user ? 'Delete entry / revert to student' : 'Delete entry'}
+          deleteMessage={
+            editing.user
+              ? `The alumni entry is deleted and the login ${editing.user.email} becomes a student login. To remove the login completely, delete the user in Dashboard → Users.`
+              : undefined
+          }
           onClose={() => setEditing(null)}
         />
       )}
