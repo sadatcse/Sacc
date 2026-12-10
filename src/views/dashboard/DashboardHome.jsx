@@ -29,22 +29,22 @@ export default function DashboardHome() {
       <PageTitle title={`Welcome, ${user?.name?.split(' ')[0] || 'admin'}`} description="Overview of the club website." />
 
       <StatGrid>
-        <StatCard label="Published posts" value={s?.posts.published} hint={s ? `${s.posts.draft} drafts` : undefined} icon={FaNewspaper} loading={stats.loading} />
-        <StatCard label={`Committee ${s?.committee.year ?? ''}`} value={s?.committee.members} hint="members" icon={FaUserTie} tone="red" loading={stats.loading} />
-        <StatCard label="Alumni listed" value={s?.alumni.approved} icon={FaUserGraduate} tone="green" loading={stats.loading} />
-        <StatCard label="Alumni awaiting approval" value={s?.alumni.pending} icon={FaHourglassHalf} tone="amber" loading={stats.loading} />
+        <StatCard href="/dashboard/news" label="Published posts" value={s?.posts.published} hint={s ? `${s.posts.draft} drafts` : undefined} icon={FaNewspaper} loading={stats.loading} />
+        <StatCard href="/dashboard/executives" label={`Committee ${s?.committee.year ?? ''}`} value={s?.committee.members} hint="members" icon={FaUserTie} tone="red" loading={stats.loading} />
+        <StatCard href="/dashboard/alumni" label="Alumni listed" value={s?.alumni.approved} icon={FaUserGraduate} tone="green" loading={stats.loading} />
+        <StatCard href="/dashboard/alumni" label="Alumni awaiting approval" value={s?.alumni.pending} icon={FaHourglassHalf} tone="amber" loading={stats.loading} />
       </StatGrid>
 
       <StatGrid cols={2}>
-        <StatCard label="Membership applications to review" value={s?.applications.draft} hint="drafts" icon={FaUserPlus} tone="amber" loading={stats.loading} />
-        <StatCard label="Approved club members" value={s?.applications.approved} icon={FaCheckCircle} tone="green" loading={stats.loading} />
+        <StatCard href="/dashboard/membership" label="Membership applications to review" value={s?.applications.draft} hint="drafts" icon={FaUserPlus} tone="amber" loading={stats.loading} />
+        <StatCard href="/dashboard/membership?tab=members" label="Approved club members" value={s?.applications.approved} icon={FaCheckCircle} tone="green" loading={stats.loading} />
       </StatGrid>
 
       <StatGrid>
-        <StatCard label="Admins (faculty)" value={s?.users.admin} icon={FaUserShield} tone="red" loading={stats.loading} />
-        <StatCard label="Students" value={s?.users.student} icon={FaUsers} loading={stats.loading} />
-        <StatCard label="Alumni accounts" value={s?.users.alumni} icon={FaUserGraduate} tone="amber" loading={stats.loading} />
-        <StatCard label="Unread messages" value={s?.unreadMessages} icon={FaEnvelope} tone="gray" loading={stats.loading} />
+        <StatCard href="/dashboard/users?role=admin" label="Admins (faculty)" value={s?.users.admin} icon={FaUserShield} tone="red" loading={stats.loading} />
+        <StatCard href="/dashboard/users?role=student" label="Students" value={s?.users.student} icon={FaUsers} loading={stats.loading} />
+        <StatCard href="/dashboard/users?role=alumni" label="Alumni accounts" value={s?.users.alumni} icon={FaUserGraduate} tone="amber" loading={stats.loading} />
+        <StatCard href="/dashboard/contact-messages" label="Unread messages" value={s?.unreadMessages} icon={FaEnvelope} tone="gray" loading={stats.loading} />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -61,8 +61,8 @@ export default function DashboardHome() {
         </Card>
         <Card title="Traffic" action={<Button href="/dashboard/traffic" variant="ghost" size="sm">View analytics</Button>}>
           <div className="grid grid-cols-2 gap-4">
-            <StatCard label="Total visitors" value={visitors.data?.total} icon={FaUsers} loading={visitors.loading} />
-            <StatCard label="Visitors today" value={visitors.data?.today} icon={FaCalendarDay} tone="green" loading={visitors.loading} />
+            <StatCard href="/dashboard/traffic" label="Total visitors" value={visitors.data?.total} icon={FaUsers} loading={visitors.loading} />
+            <StatCard href="/dashboard/traffic" label="Visitors today" value={visitors.data?.today} icon={FaCalendarDay} tone="green" loading={visitors.loading} />
           </div>
         </Card>
       </div>

@@ -27,8 +27,8 @@ export default function ArticleView({ post }) {
         <Link href={`/news?category=${post.category}`} className="mt-8 inline-block text-xs font-bold uppercase tracking-[0.2em] text-orange-500 hover:text-orange-600 dark:hover:text-orange-400">
           {categoryLabel(post.category)}
         </Link>
-        <h1 className="mt-3 text-4xl font-extrabold leading-tight text-ink md:text-5xl">{post.title}</h1>
-        <p className="mt-4 text-lg leading-relaxed text-muted">{post.excerpt}</p>
+        <h1 className="mt-3 text-justify text-4xl font-extrabold leading-tight text-ink md:text-5xl">{post.title}</h1>
+        <p className="mt-4 text-justify text-lg leading-relaxed text-muted">{post.excerpt}</p>
 
         <div className="mt-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">

@@ -40,7 +40,7 @@ export default function EventView({ post }) {
           </Link>
           <StatusBadge status={status} />
         </div>
-        <h1 className="mt-4 max-w-4xl text-3xl font-extrabold leading-tight text-ink md:text-5xl">{post.title}</h1>
+        <h1 className="mt-4 max-w-4xl text-justify text-3xl font-extrabold leading-tight text-ink md:text-5xl">{post.title}</h1>
         {event.organizer && (
           <p className="mt-3 flex items-center gap-2 text-muted md:text-lg">
             <FaRegBuilding className="shrink-0 text-orange-500" aria-hidden /> {event.organizer}

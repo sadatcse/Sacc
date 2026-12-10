@@ -73,7 +73,7 @@ function Table({ headers, rows, caption }) {
 // Renders a post body (see the block list at the top of src/data/news.js)
 export default function RichText({ blocks = [] }) {
   return (
-    <div className="text-[15px] leading-7 text-muted md:text-base md:leading-8">
+    <div className="text-justify text-[15px] leading-7 text-muted md:text-base md:leading-8">
       {blocks.map((block, i) => {
         switch (block.type) {
           case 'h2':

@@ -46,8 +46,9 @@ export default function UsersManager() {
   const { user: me } = useAuth();
   const { data: users, setData: setUsers, loading, error } = useApi('/users', { initialData: [], select: (res) => res.data || [] });
   const [search, setSearch] = useState('');
-  const [role, setRole] = useState('all');
-  const [status, setStatus] = useState(useSearchParams().get('status') || 'all');
+  const params = useSearchParams();
+  const [role, setRole] = useState(params.get('role') || 'all');
+  const [status, setStatus] = useState(params.get('status') || 'all');
   const [notice, setNotice] = useState('');
   const [approving, setApproving] = useState(null);
   const [editing, setEditing] = useState(null); // user object, {} for new, null closed

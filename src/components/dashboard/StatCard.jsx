@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import Skeleton from '@/components/ui/Skeleton';
 
@@ -9,9 +10,16 @@ const TONES = {
   gray: 'bg-surface-2 text-muted',
 };
 
-export default function StatCard({ label, value, icon: Icon, tone = 'blue', hint, loading }) {
+export default function StatCard({ label, value, icon: Icon, tone = 'blue', hint, loading, href }) {
+  const Box = href ? Link : 'div';
   return (
-    <div className="rounded-xl border border-line/10 bg-surface p-3.5 shadow-sm sm:p-5">
+    <Box
+      {...(href && { href })}
+      className={cn(
+        'block rounded-xl border border-line/10 bg-surface p-3.5 shadow-sm sm:p-5',
+        href && 'transition hover:-translate-y-0.5 hover:border-primary-500/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
+      )}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs text-subtle sm:text-sm">{label}</p>
@@ -24,7 +32,7 @@ export default function StatCard({ label, value, icon: Icon, tone = 'blue', hint
           </span>
         )}
       </div>
-    </div>
+    </Box>
   );
 }
 
