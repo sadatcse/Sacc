@@ -8,6 +8,11 @@ import CertificateEvent from '@/models/CertificateEvent';
 import EventCertificate from '@/models/EventCertificate';
 import Executive from '@/models/Executive';
 import CommitteePosition from '@/models/CommitteePosition';
+import User from '@/models/User';
+import StudentProfile from '@/models/StudentProfile';
+import AlumniProfile from '@/models/AlumniProfile';
+import MembershipApplication from '@/models/MembershipApplication';
+import { studentIdPattern } from '@/lib/student-id';
 import { siteConfig } from '@/config/site';
 import {
   EVENT_CERT_TYPE, EVENT_CERT_TYPE_VALUES, EVENT_CERT_TYPES, EVENT_INTRO, MAX_EVENT_SIGNERS, MAX_RECIPIENTS_PER_ADD,
@@ -305,14 +310,70 @@ function pageOptions(cert, event, base, signatures) {
 
 const fileSafe = (text) => pdfSafe(text).replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'certificate';
 
-// One certificate — admins, or anyone with the code when the event allows downloads from the verify page
+// ---------- a signed-in user's own event certificates ----------
+
+// Who the user is on a certificate: their login / membership emails and student IDs
+async function identityOf(userId) {
+  const [user, student, alumni, apps] = await Promise.all([
+    User.findById(userId).select('email').lean(),
+    StudentProfile.findOne({ user: userId }).select('studentId').lean(),
+    AlumniProfile.findOne({ user: userId }).select('studentId').lean(),
+    MembershipApplication.find({ user: userId, status: 'approved' }).select('personalEmail studentId').lean(),
+  ]);
+  const emails = [user?.email, ...apps.map((a) => a.personalEmail)].map((e) => e?.trim().toLowerCase()).filter(Boolean);
+  const ids = [student?.studentId, alumni?.studentId, ...apps.map((a) => a.studentId)];
+  // A 10-digit student ID typed in the certificate's "Institution / student ID" box (with or without dashes)
+  const patterns = ids.map((id) => String(id ?? '').replace(/\D/g, '')).filter((d) => d.length === 10).map(studentIdPattern);
+  return { emails: [...new Set(emails)], patterns: [...new Set(patterns)] };
+}
+
+const ownFilter = ({ emails, patterns }) => [
+  ...(emails.length ? [{ 'recipient.email': { $in: emails } }] : []),
+  ...patterns.map((p) => ({ 'recipient.institution': new RegExp(`(^|\\D)${p}(\\D|$)`) })),
+];
+
+async function belongsTo(cert, userId) {
+  if (!userId) return false;
+  const or = ownFilter(await identityOf(userId));
+  return or.length > 0 && Boolean(await EventCertificate.exists({ _id: cert._id, $or: or }));
+}
+
+// Account → Certificates: valid event certificates issued to the user's email or student ID, newest event first
+export async function getEventCertificatesForUser(userId) {
+  await connectDB();
+  const or = ownFilter(await identityOf(userId));
+  if (!or.length) return [];
+  const rows = await EventCertificate.find({ revoked: false, $or: or }).populate('event', 'title date endDate venue wording').lean();
+  return rows
+    .filter((c) => c.event)
+    .sort((a, b) => String(b.event.date || '').localeCompare(String(a.event.date || '')))
+    .map((c) => {
+      const type = EVENT_CERT_TYPE[c.type] || EVENT_CERT_TYPE.participant;
+      return {
+        code: c.code,
+        type: c.type,
+        typeLabel: type.label,
+        title: wordingFor(c.event, c.type).title,
+        event: c.event.title,
+        date: eventDateText(c.event),
+        detail: c.detail ? `${type.detailPrefix || ''}${c.detail}` : '',
+        verifyUrl: verifyPath(c.code),
+        pdfUrl: eventPdfPath(c.code),
+      };
+    });
+}
+
+// One certificate — admins, the person it was issued to (by email / student ID), or anyone with the code
+// when the event allows downloads from the verify page
 export async function renderEventPdf(code, session) {
   await connectDB();
   const cert = await EventCertificate.findOne({ code: str(code, 40).toUpperCase() }).lean();
   if (!cert) throw notFound('Certificate');
   const event = await CertificateEvent.findById(cert.event).lean();
   if (!event) throw notFound('Event');
-  if (session?.role !== 'admin' && !event.publicPdf) throw new HttpError(403, 'Please ask the club for this certificate.');
+  if (session?.role !== 'admin' && !event.publicPdf && !(await belongsTo(cert, session?._id))) {
+    throw new HttpError(403, 'Please ask the club for this certificate.');
+  }
   if (cert.revoked) throw new HttpError(410, 'This certificate has been revoked.');
   const [base, signatures] = await Promise.all([getSetting('certificate'), signaturesFor(event)]);
   const bytes = await certificatePdf(pageOptions(cert, event, base, signatures));

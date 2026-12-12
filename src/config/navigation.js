@@ -88,7 +88,7 @@ export const accountNav = [
   { label: 'Club Members', href: '/account/members', icon: FaUsers, roles: ['student'] },
   { label: 'Payments', href: '/account/payments', icon: FaMoneyBillWave, roles: ['student'] },
   { label: 'Donate', href: '/account/payments', icon: FaHandHoldingHeart, roles: ['alumni'] }, // same page, donation form for alumni
-  { label: 'Certificates', href: '/account/certificates', icon: FaCertificate, roles: ['alumni'] },
+  { label: 'Certificates', href: '/account/certificates', icon: FaCertificate, roles: ['student', 'alumni'] },
 ];
 
 // Routes where the public Navbar/Footer are hidden
