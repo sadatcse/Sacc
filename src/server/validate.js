@@ -47,6 +47,10 @@ const ROW_SHAPES = {
 
 const CLEANERS = {
   text: (v) => str(v, 200),
+  email: (v) => {
+    const s = str(v, 160).toLowerCase();
+    return !s || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : undefined; // an invalid address is not saved
+  },
   longtext: (v) => str(v, 5000),
   url: (v) => str(v, 500),
   // Photo: an uploaded / site path (/uploads/…, /news/…) or a full http(s) link — anything else is dropped
@@ -64,7 +68,7 @@ const CLEANERS = {
   education: (v) => rows(v, ROW_SHAPES.education),
 };
 
-// fields = { name: 'text', bio: 'longtext', skills: 'list', ... } — types: text, longtext, url, number, boolean,
+// fields = { name: 'text', bio: 'longtext', skills: 'list', ... } — types: text, email, longtext, url, number, boolean,
 // list (comma separated), lines (one per line), links, shift, experience, education. Keys missing from `input` are skipped,
 // so the result is safe for partial updates.
 export function clean(input = {}, fields) {

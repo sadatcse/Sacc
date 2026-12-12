@@ -2,6 +2,7 @@ import { NextResponse, after } from 'next/server';
 import * as mail from '@/server/services/mail.service';
 import { HttpError, created, ok, readJson } from '@/server/http';
 import * as membership from '@/server/services/membership.service';
+import * as transfer from '@/server/services/member-transfer.service';
 import { getClientIp } from '@/lib/visitor';
 import { isRateLimited } from '@/lib/rate-limit';
 
@@ -50,4 +51,16 @@ export async function photo({ params }) {
   return new NextResponse(data, {
     headers: { 'Content-Type': contentType, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' },
   });
+}
+
+// Admin: copy an approved member into Dashboard → Executives (as a student person)
+export async function addToExecutives({ params }) {
+  const result = await transfer.addMemberToExecutives(params.id);
+  return ok(result, `${result.name} added to Executives — add their committee position there.`);
+}
+
+// Admin: create / link the member's alumni entry (a linked student login becomes an alumni login)
+export async function convertToAlumni({ params }) {
+  const result = await transfer.convertMemberToAlumni(params.id);
+  return ok(result, result.linkedAccount ? `${result.name} is now an alumnus — their login is an alumni account too.` : `${result.name} added to Alumni.`);
 }

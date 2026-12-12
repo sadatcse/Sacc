@@ -316,11 +316,11 @@ const fileSafe = (text) => pdfSafe(text).replace(/[^\w-]+/g, '-').replace(/^-|-$
 async function identityOf(userId) {
   const [user, student, alumni, apps] = await Promise.all([
     User.findById(userId).select('email').lean(),
-    StudentProfile.findOne({ user: userId }).select('studentId').lean(),
+    StudentProfile.findOne({ user: userId }).select('studentId personalEmail').lean(),
     AlumniProfile.findOne({ user: userId }).select('studentId').lean(),
     MembershipApplication.find({ user: userId, status: 'approved' }).select('personalEmail studentId').lean(),
   ]);
-  const emails = [user?.email, ...apps.map((a) => a.personalEmail)].map((e) => e?.trim().toLowerCase()).filter(Boolean);
+  const emails = [user?.email, student?.personalEmail, ...apps.map((a) => a.personalEmail)].map((e) => e?.trim().toLowerCase()).filter(Boolean);
   const ids = [student?.studentId, alumni?.studentId, ...apps.map((a) => a.studentId)];
   // A 10-digit student ID typed in the certificate's "Institution / student ID" box (with or without dashes)
   const patterns = ids.map((id) => String(id ?? '').replace(/\D/g, '')).filter((d) => d.length === 10).map(studentIdPattern);

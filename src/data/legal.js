@@ -124,7 +124,7 @@ export const legalDocs = {
         heading: 'Information we collect',
         body: [
           '**Accounts.** Your name, email address, optional phone number and a securely hashed password (we never store or see your actual password). We also record when you last signed in.',
-          '**Profiles.** Depending on your role: student ID, department, batch, semester, section, skills and bio (students); designation, department, employee ID, office and expertise (faculty); batch, graduation year, job title, company, location and bio (alumni); plus an optional photo link and social links.',
+          '**Profiles.** Depending on your role: student ID, department, batch, shift, email, skills and bio (students); designation, department, employee ID, office and expertise (faculty); batch, graduation year, job title, company, location and bio (alumni); plus an optional photo link and social links.',
           '**Membership applications.** Name, email, WhatsApp and backup phone, student ID, department, batch, shift (day/evening), T-shirt size, blood group, Facebook profile, a semi-formal photo, payment method, the number you paid from and the transaction ID, soft skills and experience.',
           '**Contact messages.** The name, email, phone, subject and message you send through the contact form.',
           '**Visit statistics.** When you open the site we record one visit per browser session: IP address, approximate country, the referring website, the page path and your browser’s user-agent. We use this only for anonymous traffic statistics on the admin dashboard.',

@@ -5,6 +5,7 @@ import { FaGlobe, FaEnvelope, FaNewspaper, FaUsers, FaUserTie, FaUserGraduate, F
 export const mainNav = [
   { label: 'Home', href: '/' },
   { label: 'About', href: '/about' },
+  { label: 'Constitution', href: '/constitution' },
   { label: 'Executives', href: '/executives' },
   { label: 'Alumni', href: '/alumni' },
   { label: 'News', href: '/news' },

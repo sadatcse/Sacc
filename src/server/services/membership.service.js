@@ -17,6 +17,7 @@ import { HttpError } from '@/server/http';
 import { assertId, notFound, str, toPlain } from '@/server/validate';
 import { escapeRegex } from '@/lib/utils';
 import { studentIdSearch } from '@/lib/student-id';
+import { transferStatus } from '@/server/services/member-transfer.service';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[\d\s-]{8,20}$/;
@@ -109,12 +110,12 @@ async function memberAccount(data, password) {
     }
     Object.assign(existing, { name: `${data.firstName} ${data.lastName}`, phone: data.phone, password });
     await existing.save();
-    await StudentProfile.updateOne({ user: existing._id }, { $set: { studentId: data.studentId, department: data.department, batch: data.batch } }, { upsert: true });
+    await StudentProfile.updateOne({ user: existing._id }, { $set: { studentId: data.studentId, department: data.department, batch: data.batch, shift: data.shift, personalEmail: data.personalEmail } }, { upsert: true });
     return { user: existing, accountCreated: true };
   }
   const user = await createUser(
     { name: `${data.firstName} ${data.lastName}`, email: data.personalEmail, phone: data.phone, password, role: 'student', status: 'pending' },
-    { profile: { studentId: data.studentId, department: data.department, batch: data.batch } }
+    { profile: { studentId: data.studentId, department: data.department, batch: data.batch, shift: data.shift, personalEmail: data.personalEmail } }
   );
   return { user, accountCreated: true, isNew: true };
 }
@@ -154,7 +155,9 @@ export async function listApplications({ status, search } = {}) {
   }
   await assignMissingIds('member'); // approved members from before Member IDs existed
   const rows = await MembershipApplication.find(filter).sort({ createdAt: -1 }).limit(2000).populate('reviewedBy', 'name').lean();
-  return toPlain(rows.map(withPeriod));
+  // Already in Executives / Alumni (member details → Add to Executives / Convert to Alumni)
+  const moved = await transferStatus(rows.filter((r) => r.status === 'approved'));
+  return toPlain(rows.map((r) => ({ ...withPeriod(r), transfer: moved[String(r._id)] || { executive: '', alumni: '' } })));
 }
 
 export async function getPhoto(id) {

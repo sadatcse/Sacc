@@ -101,6 +101,29 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [transfer, setTransfer] = useState(app.transfer || { executive: '', alumni: '' });
+  const [confirmMove, setConfirmMove] = useState(null); // 'executive' | 'alumni' | null
+
+  // Add to Executives / Convert to Alumni — runs only after the admin confirms the warning
+  const move = async () => {
+    const kind = confirmMove;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await apiSecure.post(`/membership/${app._id}/${kind}`);
+      const next = { ...transfer, [kind]: res.data.data.slug };
+      setTransfer(next);
+      setNotice(res.data.message);
+      onUpdated({ ...app, transfer: next });
+    } catch (err) {
+      setError(apiError(err));
+    } finally {
+      setBusy(false);
+      setConfirmMove(null);
+    }
+  };
 
   const review = async (status) => {
     setBusy(true);
@@ -112,7 +135,7 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
       const id = memberId.trim().toUpperCase() !== (app.memberId || '') ? { memberId } : {};
       const res = await apiSecure.patch(`/membership/${app._id}`, { ...(status && { status }), adminNote: note, gender, ...dates, ...id });
       setMemberId(res.data.data.memberId || '');
-      onUpdated(res.data.data);
+      onUpdated({ ...res.data.data, transfer });
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -135,13 +158,23 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
   return (
     <>
       <Modal
-        open={!confirmDelete}
+        open={!confirmDelete && !confirmMove}
         size="lg"
         onClose={busy ? undefined : onClose}
         title={fullName(app)}
         footer={
           <>
             <Button variant="danger" className="mr-auto" onClick={() => setConfirmDelete(true)} disabled={busy}>Delete</Button>
+            {app.status === 'approved' && (
+              <>
+                <Button variant="secondary" onClick={() => setConfirmMove('executive')} disabled={busy || Boolean(transfer.executive)} title={transfer.executive ? 'Already in Executives' : undefined}>
+                  {transfer.executive ? 'In Executives ✓' : 'Add to Executives'}
+                </Button>
+                <Button variant="secondary" onClick={() => setConfirmMove('alumni')} disabled={busy || Boolean(transfer.alumni)} title={transfer.alumni ? 'Already in Alumni' : undefined}>
+                  {transfer.alumni ? 'In Alumni ✓' : 'Convert to Alumni'}
+                </Button>
+              </>
+            )}
             <Button variant="secondary" onClick={() => review()} disabled={busy}>Save changes</Button>
             {app.status !== 'draft' && <Button variant="secondary" onClick={() => review('draft')} disabled={busy}>Back to draft</Button>}
             {app.status !== 'rejected' && <Button variant="secondary" onClick={() => review('rejected')} disabled={busy}>Reject</Button>}
@@ -150,6 +183,7 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
         }
       >
         <Alert type="error" className="mb-3">{error}</Alert>
+        <Alert type="success" className="mb-3">{notice}</Alert>
         <div className="grid gap-6 sm:grid-cols-[180px_1fr]">
           <div>
             <a href={photoUrl(app)} target="_blank" rel="noopener noreferrer" title="Open full size">
@@ -246,6 +280,20 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
         loading={busy}
         onConfirm={remove}
         onCancel={() => setConfirmDelete(false)}
+      />
+      <ConfirmDialog
+        open={Boolean(confirmMove)}
+        title={confirmMove === 'alumni' ? `Convert ${fullName(app)} to Alumni?` : `Add ${fullName(app)} to Executives?`}
+        message={
+          confirmMove === 'alumni'
+            ? `An alumni profile is created from this membership (name, photo, student ID, department, batch, shift, phone, Facebook) and listed in Dashboard → Alumni. If they have a student login, it becomes an alumni login. Certificates issued to their ID and their executive committee history do not change.`
+            : `A student person is created in Dashboard → Executives with this member's profile, photo and details. You can then give them a committee position there. Certificates issued to their ID do not change.`
+        }
+        confirmLabel={confirmMove === 'alumni' ? 'Yes, convert to Alumni' : 'Yes, add to Executives'}
+        danger={false}
+        loading={busy}
+        onConfirm={move}
+        onCancel={() => setConfirmMove(null)}
       />
     </>
   );

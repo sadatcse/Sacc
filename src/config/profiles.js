@@ -1,6 +1,6 @@
 // Profile fields per role — used by the API (src/server/services/user.service.js) to decide what
 // can be saved, and by the profile form (src/components/account/ProfileForm.jsx) to render inputs.
-// Types: text | longtext | url | image (photo: link or upload) | number | list (comma separated) | lines (one per line) | boolean | shift
+// Types: text | email | longtext | url | image (photo: link or upload) | number | list (comma separated) | lines (one per line) | boolean | shift
 //        | experience / education (repeatable rows) | links (social links group) | heading (form section title only)
 export const ROLE_LABELS = {
   admin: 'Admin (Faculty)',
@@ -15,8 +15,8 @@ export const PROFILE_CONFIG = {
       { name: 'studentId', label: 'Student ID', type: 'text', placeholder: '221-0043-101' },
       { name: 'department', label: 'Department', type: 'text' },
       { name: 'batch', label: 'Batch', type: 'text', placeholder: 'CSE 22' },
-      { name: 'semester', label: 'Semester', type: 'text', placeholder: 'Spring 2026' },
-      { name: 'section', label: 'Section', type: 'text', placeholder: 'A' },
+      { name: 'shift', label: 'Shift', type: 'shift' },
+      { name: 'personalEmail', label: 'Email', type: 'email', placeholder: 'you@gmail.com' },
       { name: 'photo', label: 'Photo', type: 'image', placeholder: 'https://… or upload' },
       { name: 'skills', label: 'Skills', type: 'list', placeholder: 'C++, React, Python' },
       { name: 'bio', label: 'About you', type: 'longtext' },

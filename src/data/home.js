@@ -19,7 +19,7 @@ export const hero = {
 
 export const about = {
   text: 'South Asia Computer Club (SACC) is the official student club of the Department of Computer Science and Engineering at University of South Asia. We aim to create a vibrant community of learners, innovators, and leaders who are passionate about technology and its impact on society.',
-  image: '/about/club-campus.jpg', // public/about — club members in front of the University of South Asia campus
+  image: '/about/club-cricket.jpg', // public/about — club members with the cricket trophies in front of the University of South Asia campus
   stats: [
     { icon: FaUsers, value: 500, suffix: '+', label: 'Students' },
     { icon: FaCalendarAlt, value: 30, suffix: '+', label: 'Events' },

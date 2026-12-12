@@ -16,7 +16,7 @@ import { assignMissingIds } from '@/server/services/club-id.service';
 // ---------- shared: create or link the alumni profile ----------
 
 // Finds the person's existing directory entry (same account, or same student ID and not someone else's account)
-async function findExistingEntry({ userId, studentId }) {
+export async function findExistingEntry({ userId, studentId }) {
   if (userId) {
     const own = await AlumniProfile.findOne({ user: userId });
     if (own) return own;
@@ -26,7 +26,7 @@ async function findExistingEntry({ userId, studentId }) {
 }
 
 // Fills only empty fields on an existing entry, so nothing the alumnus or an admin wrote is overwritten
-async function upsertEntry(existing, data) {
+export async function upsertEntry(existing, data) {
   if (!existing) {
     const created = await AlumniProfile.create(data);
     return created;
@@ -41,7 +41,7 @@ async function upsertEntry(existing, data) {
 }
 
 // Turns a student account into an alumni account. The student profile is kept (history).
-async function convertAccount(userId, details) {
+export async function convertAccount(userId, details) {
   const user = await User.findById(userId);
   if (!user) throw notFound('User');
   const student = (await StudentProfile.findOne({ user: user._id }).lean()) || {};
