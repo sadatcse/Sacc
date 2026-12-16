@@ -380,6 +380,7 @@ export default function SettingsView() {
 
         <EmailSettings />
 
+
         <div className="xl:col-span-2">
           <DriveSettings />
         </div>

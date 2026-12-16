@@ -11,6 +11,7 @@ import { siteConfig } from '@/config/site';
 import { BUILTIN_COMMITTEE_TYPES, DEFAULT_COMMITTEE_TYPES, MAX_COMMITTEE_TYPES } from '@/config/committee';
 import CommitteePosition from '@/models/CommitteePosition';
 import { DEFAULT_PAYMENT_METHODS, KIND, MOBILE_ACCOUNT_TYPES, PAYMENT_PURPOSES } from '@/config/payment-methods';
+import { uploadPdf } from '@/server/services/drive.service';
 
 export const DEFAULTS = {
   site: {
@@ -79,6 +80,11 @@ export const DEFAULTS = {
     social: { ...siteConfig.social },
     showExecutives: true, // newest committee's top student executives on /contact and the home page
     executiveCount: 2,
+  },
+  // Navbar → Constitution: the PDF for each language (a file on this site or a full link, e.g. Google Drive)
+  constitution: {
+    bangla: '/documents/sacc-constitution-bangla.pdf',
+    english: '/documents/sacc-constitution-english.pdf',
   },
   membership: {
     open: true,
@@ -371,6 +377,14 @@ const CLEANERS = {
     });
     return { methods };
   },
+  constitution: (input) => {
+    const link = (value, label) => {
+      const v = str(value, 500);
+      if (v && !SITE_PATH.test(v) && !HTTP_URL.test(v)) throw new HttpError(400, `${label}: enter a full link (https://…) or a path on this site (/documents/…).`);
+      return v;
+    };
+    return { bangla: link(input.bangla, 'Bangla PDF'), english: link(input.english, 'English PDF') };
+  },
   membership: (input) => {
     const fee = Number(input.fee);
     if (!Number.isFinite(fee) || fee < 0) throw new HttpError(400, 'Fee must be a positive number.');
@@ -385,6 +399,18 @@ const CLEANERS = {
     };
   },
 };
+
+// Dashboard → Constitution → Upload: a PDF for one language goes to Google Drive and its link is saved
+export async function uploadConstitutionPdf(lang, file, { userId } = {}) {
+  if (!['bangla', 'english'].includes(lang)) throw new HttpError(400, 'Choose Bangla or English.');
+  if (!file || typeof file === 'string' || !file.size) throw new HttpError(400, 'Choose a PDF file.');
+  if (file.size > 50 * 1024 * 1024) throw new HttpError(400, 'The PDF must be 50 MB or smaller.');
+  const data = Buffer.from(await file.arrayBuffer());
+  if (data.toString('ascii', 0, 5) !== '%PDF-') throw new HttpError(400, 'That file is not a PDF.');
+  const { url } = await uploadPdf({ data, name: `SACC Constitution (${lang === 'bangla' ? 'Bangla' : 'English'}).pdf`, userId });
+  const current = await getSetting('constitution');
+  return updateSetting('constitution', { ...current, [lang]: url }, { userId });
+}
 
 export async function updateSetting(key, input = {}, { userId } = {}) {
   if (!KEYS.includes(key)) throw new HttpError(404, 'Unknown setting.');

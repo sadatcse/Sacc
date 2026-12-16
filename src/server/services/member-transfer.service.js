@@ -18,6 +18,7 @@ async function approvedApplication(id) {
   await connectDB();
   const app = await MembershipApplication.findById(id).select('+photo.data').lean();
   if (!app) throw notFound('Application');
+  if (app.status === 'alumni') throw new HttpError(409, `${fullName(app)} was already moved to Alumni.`);
   if (app.status !== 'approved') throw new HttpError(400, 'Approve the membership first.');
   return app;
 }
@@ -74,11 +75,16 @@ export async function addMemberToExecutives(id) {
 }
 
 // Creates (or links) the member's alumni entry from the application. A linked student login becomes an
-// alumni login, like Executives → Convert to Alumni. → { slug, name, linkedAccount }
+// alumni login, like Executives → Convert to Alumni. The person stops being a club member: the application is
+// marked 'alumni' (kept for payment records), so they leave Club Members, member counts and the member card.
+// → { slug, name, linkedAccount, email, status }
 export async function convertMemberToAlumni(id) {
   const app = await approvedApplication(id);
   const details = { studentId: app.studentId, department: app.department, batch: app.batch, shift: app.shift };
-  const user = app.user ? await User.findById(app.user).select('role').lean() : null;
+  // The member's login: linked to the application, or (older applications) a student login with the same email
+  const user = app.user
+    ? await User.findById(app.user).select('role').lean()
+    : await User.findOne({ email: app.personalEmail, role: 'student' }).select('role').lean();
   const linkedAccount = Boolean(user && ['student', 'alumni'].includes(user.role));
 
   const existing = await findExistingEntry({ userId: linkedAccount ? user._id : undefined, studentId: app.studentId });
@@ -96,7 +102,9 @@ export async function convertMemberToAlumni(id) {
 
   const slug = await ensureAlumniSlug(entry._id);
   await assignMissingIds('alumni');
-  return { slug, name: entry.name, linkedAccount };
+  await MembershipApplication.updateOne({ _id: app._id }, { $set: { status: 'alumni', movedToAlumniAt: new Date() } });
+  const login = linkedAccount ? await User.findById(user._id).select('email').lean() : null;
+  return { slug, name: entry.name, linkedAccount, email: login?.email || app.personalEmail, status: 'alumni' };
 }
 
 // For the Membership list: which applications are already in Executives / Alumni

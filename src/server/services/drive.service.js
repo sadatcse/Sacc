@@ -181,6 +181,13 @@ async function register(fileId, data) {
 
 // ---------- uploads by the site ----------
 
+// A PDF (Dashboard → Constitution) → { id, url } — shared as "anyone with the link", opened in Google's viewer
+export async function uploadPdf({ data, name, userId }) {
+  if (!(await isConnected())) throw new HttpError(400, 'Google Drive is not connected yet — connect it in Dashboard → Settings → Google Drive, or paste a link instead.');
+  const file = await uploadBuffer({ data, name, mimeType: 'application/pdf', folder: 'general', kind: 'document', userId });
+  return { id: file.id, url: `https://drive.google.com/file/d/${file.id}/view` };
+}
+
 // Small file in one request (photos, thumbnails). For photos the encoded bytes are cached right away.
 export async function uploadBuffer({ data, name, mimeType, folder = 'general', kind = 'image', width, height, userId }) {
   const file = await withFolder(folder, async (parent) => {

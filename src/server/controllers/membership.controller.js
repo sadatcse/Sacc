@@ -53,6 +53,17 @@ export async function photo({ params }) {
   });
 }
 
+// Admin: multipart `photo` → replaces the application photo
+export async function updatePhoto({ req, params }) {
+  let form;
+  try {
+    form = await req.formData();
+  } catch {
+    throw new HttpError(400, 'Send the photo as multipart form data.');
+  }
+  return ok(await membership.setPhoto(params.id, form.get('photo')), 'Photo updated.');
+}
+
 // Admin: copy an approved member into Dashboard → Executives (as a student person)
 export async function addToExecutives({ params }) {
   const result = await transfer.addMemberToExecutives(params.id);
@@ -62,5 +73,6 @@ export async function addToExecutives({ params }) {
 // Admin: create / link the member's alumni entry (a linked student login becomes an alumni login)
 export async function convertToAlumni({ params }) {
   const result = await transfer.convertMemberToAlumni(params.id);
-  return ok(result, result.linkedAccount ? `${result.name} is now an alumnus — their login is an alumni account too.` : `${result.name} added to Alumni.`);
+  after(() => mail.sendMemberNowAlumni(result));
+  return ok(result, `${result.name} moved to Alumni${result.linkedAccount ? ' — their login is now an alumni account' : ''}. They are no longer a club member. A welcome email is being sent to ${result.email}.`);
 }

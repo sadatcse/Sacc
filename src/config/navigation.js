@@ -1,5 +1,5 @@
 import { TbLayoutDashboard } from 'react-icons/tb';
-import { FaGlobe, FaEnvelope, FaNewspaper, FaUsers, FaUserTie, FaUserGraduate, FaIdCard, FaLock, FaInfoCircle, FaUserPlus, FaCog, FaSignInAlt, FaHistory, FaImages, FaMoneyBillWave, FaCertificate, FaAward, FaWallet, FaQrcode, FaHandHoldingHeart, FaLightbulb } from 'react-icons/fa';
+import { FaGlobe, FaEnvelope, FaNewspaper, FaUsers, FaUserTie, FaUserGraduate, FaIdCard, FaLock, FaInfoCircle, FaUserPlus, FaCog, FaSignInAlt, FaHistory, FaImages, FaMoneyBillWave, FaCertificate, FaAward, FaWallet, FaQrcode, FaHandHoldingHeart, FaLightbulb, FaBookOpen } from 'react-icons/fa';
 
 // Public site navigation (Navbar + Footer)
 export const mainNav = [
@@ -42,6 +42,7 @@ export const dashboardNav = [
       { label: 'Alumni', href: '/dashboard/alumni', icon: FaUserGraduate },
       { label: 'Gallery', href: '/dashboard/gallery', icon: FaImages },
       { label: 'About Page', href: '/dashboard/about', icon: FaInfoCircle },
+      { label: 'Constitution', href: '/dashboard/constitution', icon: FaBookOpen },
       { label: 'Project Showcase', href: '/dashboard/projects', icon: FaLightbulb },
     ],
   },

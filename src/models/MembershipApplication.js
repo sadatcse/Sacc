@@ -14,11 +14,11 @@ const MembershipApplicationSchema = new mongoose.Schema(
     studentId: { type: String, set: formatStudentId, required: true, trim: true, maxlength: 40, index: true },
     department: { type: String, required: true, trim: true, maxlength: 120 },
     batch: { type: String, required: true, trim: true, maxlength: 40 },
-    shift: { type: String, enum: ['day', 'evening'], required: true },
+    shift: { type: String, enum: ['day', 'evening', ''], default: '' },
     // Members directory privacy: male members never see female members' contact details
     gender: { type: String, enum: ['male', 'female', ''], default: '' },
-    tshirtSize: { type: String, required: true },
-    bloodGroup: { type: String, required: true },
+    tshirtSize: { type: String, default: '' },
+    bloodGroup: { type: String, default: '' },
     facebook: { type: String, trim: true, default: '', maxlength: 300 },
     paymentMethod: { type: String, required: true },
     paymentFrom: { type: String, trim: true, default: '', maxlength: 60 }, // sender number, bank, or the cheque's bank
@@ -31,7 +31,9 @@ const MembershipApplicationSchema = new mongoose.Schema(
       contentType: { type: String, default: '' },
       size: { type: Number, default: 0 },
     },
-    status: { type: String, enum: ['draft', 'approved', 'rejected'], default: 'draft', index: true },
+    // 'alumni' = was a member, then Dashboard → Membership → Convert to Alumni: no longer a member (kept for records)
+    status: { type: String, enum: ['draft', 'approved', 'rejected', 'alumni'], default: 'draft', index: true },
+    movedToAlumniAt: { type: Date },
     // Unique club Member ID (e.g. SACC-M-2026-0001), given on approval; admins can change it.
     // No default: a missing ID is left out, so the unique index only covers members who have one.
     memberId: { type: String, trim: true, uppercase: true, unique: true, sparse: true, maxlength: 40 },

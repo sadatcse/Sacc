@@ -10,6 +10,25 @@ export const SHIFT_OPTIONS = [
   { value: 'evening', label: 'Evening' },
 ];
 
+// Batches students can choose on the Join form: 22 batches that move forward one every 4-month term
+// (Jan–Apr, May–Aug, Sep–Dec). Sep–Dec 2026 = 27 to 48, Jan–Apr 2027 = 28 to 49, May–Aug 2027 = 29 to 50, …
+const BATCH_BASE = { year: 2026, term: 2, first: 27 }; // term: 0 = Jan–Apr, 1 = May–Aug, 2 = Sep–Dec
+export const BATCH_COUNT = 22;
+
+export function batchRange(date = new Date()) {
+  // Bangladesh calendar month, so the list changes at midnight in Dhaka
+  const [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: 'numeric' })
+    .formatToParts(date)
+    .filter((p) => p.type === 'year' || p.type === 'month')
+    .map((p) => Number(p.value));
+  const terms = (year - BATCH_BASE.year) * 3 + (Math.floor((month - 1) / 4) - BATCH_BASE.term);
+  const first = BATCH_BASE.first + Math.max(0, terms);
+  return Array.from({ length: BATCH_COUNT }, (_, i) => String(first + i));
+}
+
+// The most soft skills an applicant can pick
+export const MAX_SOFT_SKILLS = 3;
+
 // Payment methods (bKash, Nagad, cash, cheque…) are set in Dashboard → Payment Methods — see src/config/payment-methods.js
 
 export const SOFT_SKILLS = [
@@ -24,6 +43,7 @@ export const APPLICATION_STATUSES = [
   { value: 'draft', label: 'Draft (new)', color: 'amber' },
   { value: 'approved', label: 'Approved', color: 'green' },
   { value: 'rejected', label: 'Rejected', color: 'red' },
+  { value: 'alumni', label: 'Moved to Alumni', color: 'blue' }, // Convert to Alumni — no longer a member
   { value: 'draft', label: 'Not completed', color: 'gray' }, // donation started, payment never submitted
 ];
 // Automatic reminders for unfinished donations, counted from when the donor started (30 min, 3 days, 7 days)

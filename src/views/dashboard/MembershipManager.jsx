@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
-import { FaUserPlus, FaHourglassHalf, FaCheckCircle, FaTimesCircle, FaCog, FaExternalLinkAlt } from 'react-icons/fa';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FaUserPlus, FaHourglassHalf, FaCheckCircle, FaTimesCircle, FaCog, FaExternalLinkAlt, FaCamera } from 'react-icons/fa';
 import useApi from '@/hooks/useApi';
 import usePagination from '@/hooks/usePagination';
 import { apiSecure, apiError } from '@/lib/api-client';
@@ -27,7 +27,9 @@ import { formatStudentId, studentIdMatches } from '@/lib/student-id';
 const STATUS = Object.fromEntries(APPLICATION_STATUSES.map((s) => [s.value, s]));
 const SHIFT_LABELS = Object.fromEntries(SHIFT_OPTIONS.map((s) => [s.value, s.label]));
 const fullName = (a) => `${a.firstName} ${a.lastName}`;
-const photoUrl = (a) => `/api/membership/${a._id}/photo`;
+// ?v= changes when the photo is replaced, so the browser doesn't show the cached old one
+const photoUrl = (a) => `/api/membership/${a._id}/photo?v=${a.photo?.size || 0}-${Date.parse(a.updatedAt) || 0}`;
+const hasPhoto = (a) => Boolean(a.photo?.size);
 
 const SETTINGS_FIELDS = [
   { name: 'open', label: 'Registration is open (the form accepts applications)', type: 'checkbox', full: true },
@@ -104,6 +106,28 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
   const [notice, setNotice] = useState('');
   const [transfer, setTransfer] = useState(app.transfer || { executive: '', alumni: '' });
   const [confirmMove, setConfirmMove] = useState(null); // 'executive' | 'alumni' | null
+  const photoInput = useRef(null);
+
+  // Change photo: JPG / PNG / WebP, replaces the application photo
+  const uploadPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const form = new FormData();
+      form.append('photo', file);
+      const res = await apiSecure.put(`/membership/${app._id}/photo`, form);
+      onUpdated({ ...app, photo: res.data.data.photo, updatedAt: res.data.data.updatedAt, transfer });
+      setNotice(res.data.message);
+    } catch (err) {
+      setError(apiError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Add to Executives / Convert to Alumni — runs only after the admin confirms the warning
   const move = async () => {
@@ -116,7 +140,8 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
       const next = { ...transfer, [kind]: res.data.data.slug };
       setTransfer(next);
       setNotice(res.data.message);
-      onUpdated({ ...app, transfer: next });
+      // Convert to Alumni ends the membership: the application becomes 'Moved to Alumni'
+      onUpdated({ ...app, ...(res.data.data.status && { status: res.data.data.status }), transfer: next });
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -176,9 +201,14 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
               </>
             )}
             <Button variant="secondary" onClick={() => review()} disabled={busy}>Save changes</Button>
-            {app.status !== 'draft' && <Button variant="secondary" onClick={() => review('draft')} disabled={busy}>Back to draft</Button>}
-            {app.status !== 'rejected' && <Button variant="secondary" onClick={() => review('rejected')} disabled={busy}>Reject</Button>}
-            {app.status !== 'approved' && <Button onClick={() => review('approved')} disabled={busy}>Approve</Button>}
+            {/* Moved to Alumni: the membership has ended — no more review actions */}
+            {app.status !== 'alumni' && (
+              <>
+                {app.status !== 'draft' && <Button variant="secondary" onClick={() => review('draft')} disabled={busy}>Back to draft</Button>}
+                {app.status !== 'rejected' && <Button variant="secondary" onClick={() => review('rejected')} disabled={busy}>Reject</Button>}
+                {app.status !== 'approved' && <Button onClick={() => review('approved')} disabled={busy}>Approve</Button>}
+              </>
+            )}
           </>
         }
       >
@@ -186,10 +216,21 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
         <Alert type="success" className="mb-3">{notice}</Alert>
         <div className="grid gap-6 sm:grid-cols-[180px_1fr]">
           <div>
-            <a href={photoUrl(app)} target="_blank" rel="noopener noreferrer" title="Open full size">
-              {/* eslint-disable-next-line @next/next/no-img-element -- admin-only photo served by the API */}
-              <img src={photoUrl(app)} alt={`Photo of ${fullName(app)}`} className="aspect-[3/4] w-full rounded-lg border border-line/10 object-cover" />
-            </a>
+            {hasPhoto(app) ? (
+              <a href={photoUrl(app)} target="_blank" rel="noopener noreferrer" title="Open full size">
+                {/* eslint-disable-next-line @next/next/no-img-element -- admin-only photo served by the API */}
+                <img src={photoUrl(app)} alt={`Photo of ${fullName(app)}`} className="aspect-[3/4] w-full rounded-lg border border-line/10 object-cover" />
+              </a>
+            ) : (
+              <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line/20 bg-canvas text-subtle">
+                <FaCamera className="text-2xl" aria-hidden />
+                <span className="text-xs">No photo</span>
+              </div>
+            )}
+            <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={uploadPhoto} />
+            <Button variant="secondary" size="sm" className="mt-2 w-full" onClick={() => photoInput.current?.click()} disabled={busy}>
+              <FaCamera aria-hidden /> {hasPhoto(app) ? 'Change photo' : 'Upload photo'}
+            </Button>
             <div className="mt-3 text-center">
               <Badge color={STATUS[app.status]?.color}>{STATUS[app.status]?.label}</Badge>
               {app.reviewedBy && <p className="mt-1 text-xs text-subtle">by {app.reviewedBy.name} · {formatDate(app.reviewedAt)}</p>}
@@ -222,7 +263,7 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
               </Row>
               <Row label="Phone (WhatsApp)">{app.phone}{app.backupPhone && ` · backup ${app.backupPhone}`}</Row>
               <Row label="Email"><a href={`mailto:${app.personalEmail}`} className="text-primary-600 dark:text-primary-400 hover:underline">{app.personalEmail}</a></Row>
-              <Row label="Blood / T-shirt">{app.bloodGroup} · {app.tshirtSize}</Row>
+              <Row label="Blood / T-shirt">{[app.bloodGroup, app.tshirtSize].filter(Boolean).join(' · ') || '—'}</Row>
               <Row label="Facebook">{app.facebook && <a href={app.facebook} target="_blank" rel="noopener noreferrer" className="text-primary-600 dark:text-primary-400 hover:underline">Open profile</a>}</Row>
               <Row label="Payment">
                 {methodName(app.paymentMethod)} · {app.amount} BDT
@@ -286,7 +327,7 @@ function ApplicationDetail({ app, onUpdated, onDeleted, onClose }) {
         title={confirmMove === 'alumni' ? `Convert ${fullName(app)} to Alumni?` : `Add ${fullName(app)} to Executives?`}
         message={
           confirmMove === 'alumni'
-            ? `An alumni profile is created from this membership (name, photo, student ID, department, batch, shift, phone, Facebook) and listed in Dashboard → Alumni. If they have a student login, it becomes an alumni login. Certificates issued to their ID and their executive committee history do not change.`
+            ? `An alumni profile is created from this membership (name, photo, student ID, department, batch, shift, phone, Facebook) and their login becomes an alumni login. They will NO LONGER be a club member (removed from Club Members; this application is kept as "Moved to Alumni"). A welcome email asks them to complete their alumni profile. Certificates and executive committee history do not change.`
             : `A student person is created in Dashboard → Executives with this member's profile, photo and details. You can then give them a committee position there. Certificates issued to their ID do not change.`
         }
         confirmLabel={confirmMove === 'alumni' ? 'Yes, convert to Alumni' : 'Yes, add to Executives'}
@@ -338,8 +379,12 @@ export default function MembershipManager() {
       header: 'Applicant',
       render: (a) => (
         <div className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element -- admin-only photo served by the API */}
-          <img src={photoUrl(a)} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+          {hasPhoto(a) ? (
+            // eslint-disable-next-line @next/next/no-img-element -- admin-only photo served by the API
+            <img src={photoUrl(a)} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+          ) : (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-line/10 text-sm font-semibold text-muted">{a.firstName?.charAt(0)}</span>
+          )}
           <div>
             <p className={a.status === 'draft' ? 'font-semibold text-ink' : 'text-ink'}>{fullName(a)}</p>
             <p className="text-xs text-subtle">{a.personalEmail}</p>

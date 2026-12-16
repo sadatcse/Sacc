@@ -3,15 +3,16 @@ import { useState } from 'react';
 import Link from 'next/link';
 import {
   FaUser, FaEnvelope, FaPhoneAlt, FaIdCard, FaUniversity, FaUsers, FaSun, FaTshirt, FaTint, FaFacebookF,
-  FaCamera, FaCreditCard, FaPaperPlane, FaCheckCircle, FaExclamationTriangle, FaLock,
+  FaCamera, FaCreditCard, FaPaperPlane, FaCheckCircle, FaExclamationTriangle, FaLock, FaKey, FaExternalLinkAlt, FaSyncAlt, FaCopy,
 } from 'react-icons/fa';
 import { api, apiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import {
-  BLOOD_GROUPS, GENDER_OPTIONS, PHOTO_MAX_BYTES, PHOTO_TYPES, SHIFT_OPTIONS, SOFT_SKILLS, TSHIRT_SIZES,
+  BLOOD_GROUPS, GENDER_OPTIONS, MAX_SOFT_SKILLS, PHOTO_MAX_BYTES, PHOTO_TYPES, SHIFT_OPTIONS, SOFT_SKILLS, TSHIRT_SIZES, batchRange,
 } from '@/config/membership';
 import { kindOf } from '@/config/payment-methods';
 import PayTo from '@/components/payments/PayTo';
+import Modal from '@/components/ui/Modal';
 
 const inputClass =
   'h-11 w-full rounded-lg border border-line/10 bg-canvas/60 px-3 text-sm text-ink outline-none transition-colors placeholder:text-faint hover:border-orange-500/50 focus:border-orange-500 disabled:cursor-not-allowed disabled:opacity-50 [&>option]:bg-surface';
@@ -33,14 +34,85 @@ function TextInput({ name, optional, ...props }) {
   return <input id={name} name={name} required={!optional} className={inputClass} {...props} />;
 }
 
-function SelectInput({ name, placeholder, options, ...props }) {
+function SelectInput({ name, placeholder, options, optional, ...props }) {
   return (
-    <select id={name} name={name} required defaultValue="" className={inputClass} {...props}>
-      <option value="" disabled>{placeholder}</option>
+    <select id={name} name={name} required={!optional} defaultValue="" className={inputClass} {...props}>
+      <option value="" disabled={!optional}>{placeholder}</option>
       {options.map((o) => (typeof o === 'string' ? <option key={o} value={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>))}
     </select>
   );
 }
+
+// 241-0043-006 style while typing: digits only, dashes added after the 3rd and 7th digit
+function formatIdInput(value) {
+  const d = String(value).replace(/\D/g, '').slice(0, 10);
+  return [d.slice(0, 3), d.slice(3, 7), d.slice(7)].filter(Boolean).join('-');
+}
+
+// Facebook link as typed → an address the browser can open
+const facebookHref = (v) => {
+  const t = v.trim();
+  if (!t) return '';
+  return /^https?:\/\//i.test(t) ? t : `https://${/\.\w{2,}/.test(t) ? t : `facebook.com/${t.replace(/^@/, '')}`}`;
+};
+
+// Strong random password (no look-alike characters 0/O, 1/l/I)
+function makePassword(length = 12) {
+  const sets = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnpqrstuvwxyz', '23456789', '@#$%&*!?'];
+  const all = sets.join('');
+  const pick = (chars) => chars[crypto.getRandomValues(new Uint32Array(1))[0] % chars.length];
+  const chars = [...sets.map(pick), ...Array.from({ length: length - sets.length }, () => pick(all))];
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+// Small modal: shows a generated password, copy / new one / use it
+function PasswordGenerator({ open, onClose, onUse }) {
+  // Remounted each time it opens (keyed by the caller), so a fresh password is made on open
+  const [shown, setValue] = useState(() => (open ? makePassword() : ''));
+  const [copied, setCopied] = useState(false);
+  const regenerate = () => {
+    setValue(makePassword());
+    setCopied(false);
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(shown);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Generate a password"
+      footer={
+        <>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line/15 px-4 py-2 text-sm font-medium text-body hover:border-orange-500/60">Cancel</button>
+          <button type="button" onClick={() => onUse(shown)} className="rounded-lg bg-gradient-to-r from-red-600 to-orange-500 px-4 py-2 text-sm font-semibold text-white hover:opacity-90">Use this password</button>
+        </>
+      }
+    >
+      <div className="flex items-center gap-2 rounded-lg border border-line/15 bg-canvas px-3 py-3">
+        <code className="min-w-0 flex-1 select-all break-all font-mono text-lg text-ink">{shown}</code>
+        <button type="button" onClick={copy} title="Copy" className="rounded-md p-2 text-muted hover:bg-line/10 hover:text-ink"><FaCopy aria-hidden /><span className="sr-only">Copy</span></button>
+        <button type="button" onClick={regenerate} title="New password" className="rounded-md p-2 text-muted hover:bg-line/10 hover:text-ink"><FaSyncAlt aria-hidden /><span className="sr-only">New password</span></button>
+      </div>
+      <p className="mt-3 text-sm text-muted">{copied ? 'Copied! ' : ''}Save this password somewhere safe — you will sign in with it after your membership is approved.</p>
+    </Modal>
+  );
+}
+
+const EXPERIENCE_SAMPLE = `Example:
+• Took part in the SACC Programming Contest 2026 (team "Byte Busters")
+• Volunteered at the CSE Tech Fest — registration desk
+• Built a small website with HTML, CSS and JavaScript for a class project
+• Member of the university debate club`;
 
 // Club membership application (/join). Submits multipart data to POST /api/membership → saved as a draft.
 export default function JoinForm({ settings, methods = [] }) {
@@ -49,7 +121,16 @@ export default function JoinForm({ settings, methods = [] }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(null);
+  const [studentId, setStudentId] = useState('');
+  const [facebook, setFacebook] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showGenerator, setShowGenerator] = useState(false);
+  const [generated, setGenerated] = useState(false); // show the password in plain text after "Use this password"
+  const [skills, setSkills] = useState([]);
+  const [batches] = useState(() => batchRange());
   const closed = !settings.open;
+  const toggleSkill = (skill) => setSkills((list) => (list.includes(skill) ? list.filter((s) => s !== skill) : list.length >= MAX_SOFT_SKILLS ? list : [...list, skill]));
   const method = methods.find((m) => m.key === payment);
   const kind = method && kindOf(method);
 
@@ -73,7 +154,7 @@ export default function JoinForm({ settings, methods = [] }) {
   const submit = async (e) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    if (form.get('password') !== e.currentTarget.elements.confirmPassword.value) {
+    if (password !== confirmPassword) {
       setError('The passwords do not match.');
       return;
     }
@@ -130,11 +211,26 @@ export default function JoinForm({ settings, methods = [] }) {
             <Field label="Email (you will sign in with it)" icon={FaEnvelope} name="personalEmail"><TextInput name="personalEmail" type="email" placeholder="you@example.com" autoComplete="email" /></Field>
             <Field label="Phone (WhatsApp Number)" icon={FaPhoneAlt} name="phone"><TextInput name="phone" type="tel" placeholder="01XXXXXXXXX" autoComplete="tel" /></Field>
             <Field label="Backup Phone" icon={FaPhoneAlt} name="backupPhone" optional><TextInput name="backupPhone" type="tel" optional placeholder="Enter backup phone number" /></Field>
-            <Field label="Gender" icon={FaUser} name="gender"><SelectInput name="gender" placeholder="Select gender" options={GENDER_OPTIONS} /></Field>
-            <Field label="Blood Group" icon={FaTint} name="bloodGroup"><SelectInput name="bloodGroup" placeholder="Select blood group" options={BLOOD_GROUPS} /></Field>
-            <Field label="T-Shirt Size" icon={FaTshirt} name="tshirtSize"><SelectInput name="tshirtSize" placeholder="Select size" options={TSHIRT_SIZES} /></Field>
-            <Field label="Facebook Profile" icon={FaFacebookF} name="facebook" optional><TextInput name="facebook" type="url" optional placeholder="https://facebook.com/yourprofile" /></Field>
-            <Field label="Semi-formal Picture of Yourself" icon={FaCamera} name="photo">
+            <Field label="Gender" icon={FaUser} name="gender" optional><SelectInput name="gender" optional placeholder="Select gender" options={GENDER_OPTIONS} /></Field>
+            <Field label="Blood Group" icon={FaTint} name="bloodGroup" optional><SelectInput name="bloodGroup" optional placeholder="Select blood group" options={BLOOD_GROUPS} /></Field>
+            <Field label="T-Shirt Size" icon={FaTshirt} name="tshirtSize" optional><SelectInput name="tshirtSize" optional placeholder="Select size" options={TSHIRT_SIZES} /></Field>
+            <Field label="Facebook Profile" icon={FaFacebookF} name="facebook" optional>
+              <div className="flex gap-2">
+                <TextInput name="facebook" optional value={facebook} onChange={(e) => setFacebook(e.target.value)} placeholder="facebook.com/yourprofile" />
+                <a
+                  href={facebookHref(facebook) || undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-disabled={!facebook.trim()}
+                  title="Open the link to check it is your profile"
+                  className={cn('inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line/15 px-3 text-sm font-medium text-body hover:border-orange-500/60 hover:text-ink', !facebook.trim() && 'pointer-events-none opacity-50')}
+                >
+                  <FaExternalLinkAlt className="text-xs" aria-hidden /> Check
+                </a>
+              </div>
+              <span className="mt-1 block text-xs text-subtle">Paste your profile link, then press Check to make sure it opens your profile.</span>
+            </Field>
+            <Field label="Semi-formal Picture of Yourself" icon={FaCamera} name="photo" optional>
               <div className="flex items-center gap-3">
                 {photoPreview && (
                   // eslint-disable-next-line @next/next/no-img-element -- local preview of the chosen file
@@ -145,7 +241,6 @@ export default function JoinForm({ settings, methods = [] }) {
                   name="photo"
                   type="file"
                   accept={PHOTO_TYPES.join(',')}
-                  required
                   onChange={onPhoto}
                   className="block w-full text-sm text-muted file:mr-3 file:h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-surface-2 file:px-4 file:text-sm file:font-semibold file:text-ink-2 hover:file:bg-line/10"
                 />
@@ -158,10 +253,21 @@ export default function JoinForm({ settings, methods = [] }) {
         <section>
           <h2 className="mb-4 text-sm font-bold uppercase tracking-widest text-orange-600 dark:text-orange-400">Academic details</h2>
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Student ID" icon={FaIdCard} name="studentId"><TextInput name="studentId" placeholder="e.g. 241-0043-006" /></Field>
+            <Field label="Student ID" icon={FaIdCard} name="studentId">
+              <TextInput
+                name="studentId"
+                inputMode="numeric"
+                value={studentId}
+                onChange={(e) => setStudentId(formatIdInput(e.target.value))}
+                pattern="\d{3}-\d{4}-\d{3}"
+                title="10 digits, e.g. 241-0043-006"
+                placeholder="e.g. 241-0043-006"
+              />
+              <span className="mt-1 block text-xs text-subtle">Type the 10 digits — the dashes are added for you.</span>
+            </Field>
             <Field label="Department" icon={FaUniversity} name="department"><TextInput name="department" defaultValue="Computer Science & Engineering" /></Field>
-            <Field label="Batch" icon={FaUsers} name="batch"><TextInput name="batch" placeholder="e.g. CSE 24" /></Field>
-            <Field label="Shift" icon={FaSun} name="shift"><SelectInput name="shift" placeholder="Day or Evening" options={SHIFT_OPTIONS} /></Field>
+            <Field label="Batch" icon={FaUsers} name="batch"><SelectInput name="batch" placeholder="Select your batch" options={batches.map((b) => ({ value: b, label: `Batch ${b}` }))} /></Field>
+            <Field label="Shift" icon={FaSun} name="shift" optional><SelectInput name="shift" optional placeholder="Day or Evening" options={SHIFT_OPTIONS} /></Field>
           </div>
         </section>
 
@@ -172,10 +278,28 @@ export default function JoinForm({ settings, methods = [] }) {
             Already have an account? Use the same email and that account’s password.
           </p>
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Password" icon={FaLock} name="password"><TextInput name="password" type="password" minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /></Field>
+            <Field label="Password" icon={FaLock} name="password">
+              <TextInput name="password" type={generated ? 'text' : 'password'} minLength={8} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={(e) => { setPassword(e.target.value); setGenerated(false); }} />
+            </Field>
             {/* no `name`: the confirmation is checked here and never sent */}
-            <Field label="Confirm password" icon={FaLock} name="confirmPassword"><TextInput id="confirmPassword" type="password" minLength={8} autoComplete="new-password" placeholder="Type it again" /></Field>
+            <Field label="Confirm password" icon={FaLock} name="confirmPassword">
+              <input id="confirmPassword" required type={generated ? 'text' : 'password'} minLength={8} autoComplete="new-password" placeholder="Type it again" value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); setGenerated(false); }} className={inputClass} />
+            </Field>
           </div>
+          <button type="button" onClick={() => setShowGenerator(true)} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-line/15 px-3.5 py-2 text-sm font-medium text-body hover:border-orange-500/60 hover:text-ink">
+            <FaKey className="text-orange-500" aria-hidden /> Generate password
+          </button>
+          <PasswordGenerator
+            key={showGenerator ? 'open' : 'closed'}
+            open={showGenerator}
+            onClose={() => setShowGenerator(false)}
+            onUse={(value) => {
+              setPassword(value);
+              setConfirmPassword(value);
+              setGenerated(true);
+              setShowGenerator(false);
+            }}
+          />
         </section>
 
         <section>
@@ -213,8 +337,8 @@ export default function JoinForm({ settings, methods = [] }) {
                     </Field>
                   )}
                   {kind.ref && (
-                    <Field label={kind.ref.label} icon={FaCreditCard} name="transactionId" optional={!kind.ref.required}>
-                      <TextInput key={`ref-${method.key}`} name="transactionId" optional={!kind.ref.required} placeholder={kind.ref.placeholder} className={cn(inputClass, 'font-mono uppercase')} />
+                    <Field label={kind.ref.label} icon={FaCreditCard} name="transactionId" optional>
+                      <TextInput key={`ref-${method.key}`} name="transactionId" optional placeholder={kind.ref.placeholder} className={cn(inputClass, 'font-mono uppercase')} />
                     </Field>
                   )}
                 </div>
@@ -224,19 +348,30 @@ export default function JoinForm({ settings, methods = [] }) {
         </section>
 
         <section>
-          <h2 className="mb-4 text-sm font-bold uppercase tracking-widest text-orange-600 dark:text-orange-400">Soft skills</h2>
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-widest text-orange-600 dark:text-orange-400">
+              Soft skills <span className="ml-1 text-xs font-normal normal-case tracking-normal text-subtle">(optional)</span>
+            </h2>
+            <p className={cn('text-sm font-medium', skills.length >= MAX_SOFT_SKILLS ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted')}>
+              Pick your best {MAX_SOFT_SKILLS} · {skills.length}/{MAX_SOFT_SKILLS} selected
+            </p>
+          </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {SOFT_SKILLS.map((skill) => (
-              <label key={skill} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line/10 bg-canvas/60 px-3 py-2.5 text-sm text-body transition-colors hover:border-orange-500/50 has-[:checked]:border-orange-500 has-[:checked]:bg-orange-500/10 has-[:checked]:text-orange-800 dark:has-[:checked]:text-white">
-                <input type="checkbox" name="softSkills" value={skill} className="h-4 w-4 accent-orange-500" />
-                {skill}
-              </label>
-            ))}
+            {SOFT_SKILLS.map((skill) => {
+              const checked = skills.includes(skill);
+              const full = !checked && skills.length >= MAX_SOFT_SKILLS;
+              return (
+                <label key={skill} className={cn('flex items-center gap-2.5 rounded-lg border border-line/10 bg-canvas/60 px-3 py-2.5 text-sm text-body transition-colors has-[:checked]:border-orange-500 has-[:checked]:bg-orange-500/10 has-[:checked]:text-orange-800 dark:has-[:checked]:text-white', full ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-orange-500/50')}>
+                  <input type="checkbox" name="softSkills" value={skill} checked={checked} disabled={full} onChange={() => toggleSkill(skill)} className="h-4 w-4 accent-orange-500" />
+                  {skill}
+                </label>
+              );
+            })}
           </div>
         </section>
 
         <Field label="Experience" name="experience" optional>
-          <textarea id="experience" name="experience" rows={5} maxLength={3000} placeholder="Tell us about your relevant experience — clubs, contests, projects, volunteering…" className={cn(inputClass, 'h-auto py-3')} />
+          <textarea id="experience" name="experience" rows={6} maxLength={3000} placeholder={EXPERIENCE_SAMPLE} className={cn(inputClass, 'h-auto py-3')} />
         </Field>
 
         {error && <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</p>}

@@ -289,6 +289,32 @@ export async function sendAlumniRequestDecision(req, slug) {
   });
 }
 
+// Dashboard → Membership → Convert to Alumni: welcome the new alumnus and ask them to complete the profile
+export async function sendMemberNowAlumni({ name, email, slug, linkedAccount }) {
+  const cfg = await getMailConfig();
+  if (!cfg.notify.accountApproved || !email) return { sent: false, error: 'Turned off' };
+  const first = String(name).split(' ')[0];
+  const profileUrl = linkedAccount ? `${site()}/account` : `${site()}/login`;
+  return send(cfg, {
+    to: email,
+    subject: `You are now an honoured alumnus of the CSE Department — ${siteConfig.shortName}`,
+    html: layout({
+      heading: `Congratulations, ${e(first)}! 🎓`,
+      intro: `From today you are an <b>honoured alumnus of the Department of Computer Science and Engineering</b>, University of South Asia. Thank you for everything you gave to the <b>${e(siteConfig.name)}</b> as a member.`,
+      body: `<p style="font-size:14px;line-height:1.6">Your club membership has moved to the <b>Alumni</b> network${linkedAccount ? ' and your login is now an <b>alumni account</b> (same email and password)' : ''}. Your certificates and executive committee history stay with you.</p>
+<p style="font-size:14px;line-height:1.6">Please sign in and <b>complete your alumni profile</b> — graduation year, current job and company, city, skills, links and a message for current students — so juniors and the department can stay connected with you.</p>`,
+      button: { label: 'Complete my alumni profile', href: profileUrl },
+    }),
+    text: toText(
+      `Congratulations, ${first}! You are now an honoured alumnus of the CSE Department, University of South Asia.`,
+      'Please sign in and complete your alumni profile (graduation year, job, company, city, skills, links).',
+      profileUrl,
+      slug && `Your profile: ${site()}/alumni/${slug}`
+    ),
+    replyTo: cfg.adminEmail || undefined,
+  });
+}
+
 // ---------- contact form ----------
 
 export async function sendContactAutoReply(msg) {

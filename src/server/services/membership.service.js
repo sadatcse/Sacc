@@ -5,10 +5,10 @@ import User, { MIN_PASSWORD_LENGTH } from '@/models/User';
 import StudentProfile from '@/models/StudentProfile';
 import { activateUser, createUser } from '@/server/services/user.service';
 import {
-  APPLICATION_STATUSES, BLOOD_GROUPS, GENDER_OPTIONS, PHOTO_MAX_BYTES, SHIFT_OPTIONS, SOFT_SKILLS, TSHIRT_SIZES,
+  APPLICATION_STATUSES, BLOOD_GROUPS, GENDER_OPTIONS, MAX_SOFT_SKILLS, PHOTO_MAX_BYTES, SHIFT_OPTIONS, SOFT_SKILLS, TSHIRT_SIZES, batchRange,
 } from '@/config/membership';
 import { getPaymentMethods, getSetting } from '@/server/services/settings.service';
-import { methodsFor, missingTransferFields } from '@/config/payment-methods';
+import { kindOf, methodsFor } from '@/config/payment-methods';
 import { ensureMembershipPayment, removeMembershipPayment } from '@/server/services/payment.service';
 import { addYears, membershipPeriod } from '@/lib/membership';
 import { MEMBERSHIP_TERM_YEARS } from '@/config/membership';
@@ -16,11 +16,12 @@ import { assignMissingIds, cleanIdInput } from '@/server/services/club-id.servic
 import { HttpError } from '@/server/http';
 import { assertId, notFound, str, toPlain } from '@/server/validate';
 import { escapeRegex } from '@/lib/utils';
-import { studentIdSearch } from '@/lib/student-id';
+import { formatStudentId, studentIdSearch } from '@/lib/student-id';
 import { transferStatus } from '@/server/services/member-transfer.service';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[\d\s-]{8,20}$/;
+const STUDENT_ID_RE = /^\d{3}-\d{4}-\d{3}$/;
 const STATUS_VALUES = APPLICATION_STATUSES.map((s) => s.value);
 
 // Detects the real image type from the first bytes (ignores the browser-sent type)
@@ -31,8 +32,9 @@ function sniffImage(buf) {
   return null;
 }
 
+// The Join form photo is optional → undefined when none was chosen
 async function readPhoto(file) {
-  if (!file || typeof file === 'string' || !file.size) throw new HttpError(400, 'Please upload a semi-formal photo of yourself.');
+  if (!file || typeof file === 'string' || !file.size) return undefined;
   if (file.size > PHOTO_MAX_BYTES) throw new HttpError(400, 'The photo must be 2 MB or smaller.');
   const data = Buffer.from(await file.arrayBuffer());
   const contentType = sniffImage(data);
@@ -64,25 +66,31 @@ function cleanApplication(form, settings, methods) {
     amount: settings.fee,
   };
 
+  // Required: name, email, phone, student ID, department, batch, payment method and the number paid from.
+  // Optional: gender, blood group, T-shirt size, shift, Facebook, photo, transaction ID, soft skills, experience.
   const missing = [
     ['firstName', 'First name'], ['lastName', 'Last name'], ['personalEmail', 'Email'], ['phone', 'Phone'],
-    ['studentId', 'Student ID'], ['department', 'Department'], ['batch', 'Batch'], ['shift', 'Shift'], ['gender', 'Gender'],
-    ['tshirtSize', 'T-shirt size'], ['bloodGroup', 'Blood group'], ['paymentMethod', 'Payment method'],
+    ['studentId', 'Student ID'], ['department', 'Department'], ['batch', 'Batch'], ['paymentMethod', 'Payment method'],
   ].filter(([key]) => !data[key]).map(([, label]) => label);
   // Payment methods switched on for joining fees in Dashboard → Payment Methods
   const method = methodsFor(methods, 'membership').find((m) => m.key === data.paymentMethod);
-  if (method) missing.push(...missingTransferFields(method, data));
+  if (method && kindOf(method).from?.required && !data.paymentFrom) missing.push(kindOf(method).from.label);
   if (missing.length) throw new HttpError(400, `Please fill in: ${missing.join(', ')}.`);
 
   if (!EMAIL_RE.test(data.personalEmail)) throw new HttpError(400, 'Enter a valid email address.');
   if (!PHONE_RE.test(data.phone)) throw new HttpError(400, 'Enter a valid phone number.');
   if (data.backupPhone && !PHONE_RE.test(data.backupPhone)) throw new HttpError(400, 'Enter a valid backup phone number.');
-  if (!SHIFT_OPTIONS.some((s) => s.value === data.shift)) throw new HttpError(400, 'Shift must be Day or Evening.');
-  if (!GENDER_OPTIONS.some((g) => g.value === data.gender)) throw new HttpError(400, 'Choose your gender.');
-  if (!TSHIRT_SIZES.includes(data.tshirtSize)) throw new HttpError(400, 'Choose a T-shirt size.');
-  if (!BLOOD_GROUPS.includes(data.bloodGroup)) throw new HttpError(400, 'Choose a blood group.');
+  data.studentId = formatStudentId(data.studentId);
+  if (!STUDENT_ID_RE.test(data.studentId)) throw new HttpError(400, 'Student ID must have 10 digits, e.g. 241-0043-006.');
+  if (!batchRange().includes(data.batch)) throw new HttpError(400, 'Choose your batch from the list.');
+  if (data.shift && !SHIFT_OPTIONS.some((s) => s.value === data.shift)) throw new HttpError(400, 'Shift must be Day or Evening.');
+  if (data.gender && !GENDER_OPTIONS.some((g) => g.value === data.gender)) throw new HttpError(400, 'Choose your gender.');
+  if (data.tshirtSize && !TSHIRT_SIZES.includes(data.tshirtSize)) throw new HttpError(400, 'Choose a T-shirt size.');
+  if (data.bloodGroup && !BLOOD_GROUPS.includes(data.bloodGroup)) throw new HttpError(400, 'Choose a blood group.');
   if (!method) throw new HttpError(400, 'Choose one of the payment methods shown on the form.');
-  if (data.facebook && !/^https?:\/\//i.test(data.facebook)) throw new HttpError(400, 'Facebook profile must be a link starting with https://');
+  // Facebook: any link or profile address is accepted; one without http(s) gets https:// so it opens
+  if (data.facebook && !/^https?:\/\//i.test(data.facebook) && /\.\w{2,}/.test(data.facebook)) data.facebook = `https://${data.facebook}`;
+  data.softSkills = [...new Set(data.softSkills)].slice(0, MAX_SOFT_SKILLS);
   return data;
 }
 
@@ -135,7 +143,7 @@ export async function submitApplication(form, { ip } = {}) {
   const account = await memberAccount(data, String(form.get('password') || ''));
   let application;
   try {
-    application = await MembershipApplication.create({ ...data, photo, ip, status: 'draft', user: account.user._id, accountCreated: account.accountCreated });
+    application = await MembershipApplication.create({ ...data, ...(photo && { photo }), ip, status: 'draft', user: account.user._id, accountCreated: account.accountCreated });
   } catch (error) {
     if (account.isNew) await Promise.all([User.deleteOne({ _id: account.user._id }), StudentProfile.deleteOne({ user: account.user._id })]);
     throw error;
@@ -165,6 +173,31 @@ export async function getPhoto(id) {
   const row = await MembershipApplication.findById(id).select('+photo.data photo.contentType').lean();
   if (!row?.photo?.data) throw notFound('Photo');
   return { data: Buffer.from(row.photo.data.buffer ?? row.photo.data), contentType: row.photo.contentType || 'image/jpeg' };
+}
+
+// Admin: replace the application photo (Dashboard → Membership → details → Change photo). Big phone photos are
+// shrunk to 1000 px JPEG when the server can run sharp; otherwise the 2 MB limit applies. → { _id, photo, updatedAt }
+export async function setPhoto(id, file) {
+  assertId(id, 'application');
+  if (!file || typeof file === 'string' || !file.size) throw new HttpError(400, 'Choose a photo to upload.');
+  if (file.size > 10 * 1024 * 1024) throw new HttpError(400, 'The photo must be 10 MB or smaller.');
+  let data = Buffer.from(await file.arrayBuffer());
+  let contentType = sniffImage(data);
+  if (!contentType) throw new HttpError(400, 'The photo must be a JPG, PNG or WebP image.');
+  try {
+    const { default: sharp } = await import('sharp');
+    data = await sharp(data).rotate().resize(1000, 1000, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+    contentType = 'image/jpeg';
+  } catch {
+    if (data.length > PHOTO_MAX_BYTES) throw new HttpError(400, 'The photo must be 2 MB or smaller.');
+  }
+  const row = await MembershipApplication.findByIdAndUpdate(
+    id,
+    { $set: { photo: { data, contentType, size: data.length } } },
+    { returnDocument: 'after' }
+  ).select('photo.contentType photo.size updatedAt').lean();
+  if (!row) throw notFound('Application');
+  return toPlain(row);
 }
 
 // Approved applications get their membership period filled in (older ones have no stored dates)
@@ -207,6 +240,10 @@ export async function reviewApplication(id, input = {}, { userId } = {}) {
   }
   const before = await MembershipApplication.findById(id).select('status joinedAt expiresAt').lean();
   if (!before) throw notFound('Application');
+  // 'Moved to Alumni' is set only by Convert to Alumni, and that membership has ended for good
+  if ($set.status && (before.status === 'alumni' || $set.status === 'alumni') && $set.status !== before.status) {
+    throw new HttpError(409, before.status === 'alumni' ? 'This person was moved to Alumni — their membership cannot be changed.' : 'Use “Convert to Alumni” to move a member to Alumni.');
+  }
   // First approval starts the membership: one year from today
   if ($set.status === 'approved' && !before.joinedAt && !$set.joinedAt) $set.joinedAt = new Date();
   if ($set.status === 'approved' && !before.expiresAt && !$set.expiresAt) $set.expiresAt = addYears($set.joinedAt || before.joinedAt, MEMBERSHIP_TERM_YEARS);

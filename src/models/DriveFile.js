@@ -10,7 +10,7 @@ const DriveFileSchema = new mongoose.Schema(
     resourceKey: { type: String, trim: true, default: '' },
     owned: { type: Boolean, default: false },
     public: { type: Boolean, default: true }, // shared "Anyone with the link" (Google's video player needs it)
-    kind: { type: String, enum: ['image', 'video'], required: true },
+    kind: { type: String, enum: ['image', 'video', 'document'], required: true }, // document = PDF (e.g. the constitution)
     name: { type: String, trim: true, default: '' },
     mimeType: { type: String, trim: true, default: '' },
     size: { type: Number, default: 0 },
