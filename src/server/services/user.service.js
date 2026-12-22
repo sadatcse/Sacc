@@ -116,8 +116,8 @@ export async function listUsers({ role, status, search } = {}) {
   const details = new Map(
     await Promise.all(
       pending.map(async (u) => {
-        const p = (await PROFILE_MODELS[u.role].findOne({ user: u._id }).select('studentId batch department designation').lean()) || {};
-        return [String(u._id), { studentId: p.studentId, batch: p.batch, department: p.department, designation: p.designation }];
+        const p = (await PROFILE_MODELS[u.role].findOne({ user: u._id }).select('studentId batch department designation degree shift graduationYear').lean()) || {};
+        return [String(u._id), { studentId: p.studentId, batch: p.batch, department: p.department, designation: p.designation, degree: p.degree, shift: p.shift, graduationYear: p.graduationYear }];
       })
     )
   );

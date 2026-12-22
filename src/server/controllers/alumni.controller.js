@@ -30,6 +30,16 @@ export async function update({ req, params }) {
   return ok(row, 'Alumni entry saved.');
 }
 
+// Reject a pending entry with a reason; the reason is emailed to the alumnus
+export async function reject({ req, params }) {
+  const result = await alumni.rejectAlumni(params.id, await readJson(req));
+  after(() => mail.sendAlumniRejected(result));
+  return ok(
+    { removedAccount: result.removedAccount },
+    `${result.name} was rejected${result.email ? ` — the reason was emailed to ${result.email}` : ' (no email address to notify)'}.`
+  );
+}
+
 export async function remove({ params }) {
   const { name, restoredStudent } = await alumni.deleteAlumni(params.id);
   return ok({ restoredStudent }, restoredStudent ? `${name} is a student again — alumni entry removed and their login is a student login again.` : 'Alumni entry deleted.');

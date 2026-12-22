@@ -15,6 +15,7 @@ import {
   about, whatWeDo, technologies, alumniText, exploreCse,
 } from '@/data/home';
 import { Counter, Reveal, Stagger, StaggerItem } from './motion';
+import ProjectShowcase from './ProjectShowcase';
 import { CoverImage, DateBadge, HomeButton, HomeHeading, HomeSection, IconBadge, Panel } from './ui';
 
 function initials(name) {
@@ -101,26 +102,7 @@ export async function TechAndProjectsSection() {
       {projects.length > 0 && (
         <>
           <HomeHeading className="mt-20">{showcase.title || 'Project Showcase'}</HomeHeading>
-          <Stagger className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
-            {projects.map((project, i) => {
-              const card = (
-                <Panel className={`h-full overflow-hidden${project.link ? ' transition-colors group-hover:border-orange-500/60' : ''}`}>
-                  <CoverImage src={project.image} alt={project.title} sizes="(min-width: 1024px) 20vw, 50vw" className="aspect-[4/3]" />
-                  <p className={`p-3 text-center text-sm font-medium text-ink-2${project.link ? ' transition-colors group-hover:text-orange-600 dark:group-hover:text-orange-400' : ''}`}>{project.title}</p>
-                </Panel>
-              );
-              const external = /^https?:/i.test(project.link || '');
-              return (
-                <StaggerItem key={`${i}-${project.title}`}>
-                  {!project.link ? card : external ? (
-                    <a href={project.link} target="_blank" rel="noopener noreferrer" className="group block h-full">{card}</a>
-                  ) : (
-                    <Link href={project.link} className="group block h-full">{card}</Link>
-                  )}
-                </StaggerItem>
-              );
-            })}
-          </Stagger>
+          <ProjectShowcase projects={projects} />
         </>
       )}
     </HomeSection>

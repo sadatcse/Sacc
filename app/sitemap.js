@@ -11,7 +11,7 @@ const PRIORITY = { '/': 1, '/news': 0.9, '/executives': 0.8, '/about': 0.8, '/jo
 // Members-only alumni profiles and private areas are left out (see app/robots.js).
 export default async function sitemap() {
   const now = new Date();
-  const pages = [...mainNav, { href: '/certificates' }, ...legalNav].map((route) => ({
+  const pages = [...mainNav.filter((link) => !link.auth), { href: '/certificates' }, ...legalNav].map((route) => ({
     url: `${SITE_URL}${route.href === '/' ? '' : route.href}`,
     lastModified: now,
     changeFrequency: route.href.startsWith('/legal') ? 'yearly' : route.href === '/news' || route.href === '/' ? 'daily' : 'weekly',

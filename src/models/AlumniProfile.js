@@ -69,6 +69,9 @@ const AlumniProfileSchema = new mongoose.Schema(
 
     featured: { type: String, trim: true, default: '', maxlength: 80 }, // club position held, e.g. "President '24"
     approved: { type: Boolean, default: false, index: true },
+    // Dashboard → Alumni → Reject: why the entry was turned down (emailed to the alumnus); cleared on approval
+    rejectReason: { type: String, trim: true, default: '', maxlength: 1000 },
+    rejectedAt: { type: Date },
     // Unique Alumni ID (e.g. SACC-A-2020-0001), given on approval; admins can change it. No default (unique only when set).
     alumniId: { type: String, trim: true, uppercase: true, unique: true, sparse: true, maxlength: 40 },
     spotlight: { type: Boolean, default: false }, // "Featured alumni" slideshow on /alumni (set by admins, max 6 shown)

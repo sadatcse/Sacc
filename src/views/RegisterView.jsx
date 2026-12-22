@@ -7,6 +7,32 @@ import useAuth from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import AuthCard, { AuthButton, AuthError, AuthInput } from '@/components/auth/AuthCard';
 
+const CURRENT_YEAR = new Date().getFullYear();
+
+// 1910043101 → 191-0043-101 while typing (other text is left as typed)
+function formatIdInput(value) {
+  if (!/^[\d\s-]*$/.test(value)) return value;
+  const d = value.replace(/\D/g, '').slice(0, 10);
+  return [d.slice(0, 3), d.slice(3, 7), d.slice(7)].filter(Boolean).join('-');
+}
+
+function AuthSelect({ label, name, options, placeholder = 'Choose…', ...props }) {
+  return (
+    <label htmlFor={name} className="block">
+      <span className="mb-1.5 block text-sm font-medium text-body">{label}</span>
+      <select
+        id={name}
+        name={name}
+        className="h-11 w-full rounded-lg border border-line/10 bg-canvas/60 px-3 text-sm text-ink outline-none transition-colors hover:border-orange-500/50 focus:border-orange-500 [&>option]:bg-surface"
+        {...props}
+      >
+        <option value="" disabled>{placeholder}</option>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
 // Alumni and faculty sign up here; current students get their login through the Join Us form.
 // Every new account waits for an admin to approve it before it can sign in.
 const TYPES = [
@@ -14,10 +40,14 @@ const TYPES = [
     key: 'alumni',
     label: 'Alumni',
     icon: FaUserGraduate,
+    phoneRequired: true,
     fields: [
-      { name: 'studentId', label: 'Student ID', placeholder: '191000101', required: true },
-      { name: 'batch', label: 'Batch', placeholder: 'CSE 19', required: true },
-      { name: 'department', label: 'Department', placeholder: 'Computer Science & Engineering' },
+      { name: 'studentId', label: 'Student ID', placeholder: '191-0043-101', required: true, inputMode: 'numeric', format: 'studentId' },
+      { name: 'department', label: 'Department', placeholder: 'Computer Science & Engineering', required: true },
+      { name: 'degree', label: 'Degree', placeholder: 'B.Sc. in CSE', required: true },
+      { name: 'batch', label: 'Batch', placeholder: '19', required: true },
+      { name: 'shift', label: 'Shift', required: true, options: [{ value: 'day', label: 'Day' }, { value: 'evening', label: 'Evening' }] },
+      { name: 'graduationYear', label: 'Graduation year', placeholder: '2023', required: true, type: 'number', min: 1990, max: CURRENT_YEAR + 1 },
     ],
   },
   {
@@ -31,7 +61,7 @@ const TYPES = [
   },
 ];
 
-const EMPTY = { name: '', email: '', phone: '', password: '', confirm: '', studentId: '', batch: '', department: '', designation: '' };
+const EMPTY = { name: '', email: '', phone: '', password: '', confirm: '', studentId: '', batch: '', department: 'Computer Science & Engineering', designation: '', degree: '', shift: '', graduationYear: '' };
 
 export default function RegisterView() {
   const { register } = useAuth();
@@ -43,8 +73,8 @@ export default function RegisterView() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(null); // { email, message } once the account is created
-  const set = (key) => (e) => setValues((v) => ({ ...v, [key]: e.target.value }));
-  const { fields } = TYPES.find((t) => t.key === type);
+  const set = (key, format) => (e) => setValues((v) => ({ ...v, [key]: format === 'studentId' ? formatIdInput(e.target.value) : e.target.value }));
+  const { fields, phoneRequired } = TYPES.find((t) => t.key === type);
   const loginHref = from ? `/login?from=${encodeURIComponent(from)}` : '/login';
 
   const handleSubmit = async (e) => {
@@ -123,20 +153,24 @@ export default function RegisterView() {
         <AuthInput label="Full name" name="name" autoComplete="name" value={values.name} onChange={set('name')} required />
         <div className="grid gap-4 sm:grid-cols-2">
           <AuthInput label="Email" name="email" type="email" autoComplete="email" value={values.email} onChange={set('email')} required />
-          <AuthInput label="Phone (optional)" name="phone" type="tel" autoComplete="tel" placeholder="01XXXXXXXXX" value={values.phone} onChange={set('phone')} />
+          <AuthInput label={phoneRequired ? 'Mobile number' : 'Phone (optional)'} name="phone" type="tel" autoComplete="tel" placeholder="01XXXXXXXXX" value={values.phone} onChange={set('phone')} required={phoneRequired} />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          {fields.map((f) => (
-            <AuthInput
-              key={f.name}
-              label={f.required ? f.label : `${f.label} (optional)`}
-              name={f.name}
-              placeholder={f.placeholder}
-              value={values[f.name]}
-              onChange={set(f.name)}
-              required={f.required}
-            />
-          ))}
+          {fields.map(({ name, label, required, options, format, ...input }) =>
+            options ? (
+              <AuthSelect key={name} label={label} name={name} options={options} value={values[name]} onChange={set(name)} required={required} />
+            ) : (
+              <AuthInput
+                key={name}
+                label={required ? label : `${label} (optional)`}
+                name={name}
+                value={values[name]}
+                onChange={set(name, format)}
+                required={required}
+                {...input}
+              />
+            )
+          )}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <AuthInput label="Password" name="password" type="password" autoComplete="new-password" minLength={8} value={values.password} onChange={set('password')} required />

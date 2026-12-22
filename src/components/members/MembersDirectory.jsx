@@ -118,7 +118,8 @@ function MemberCard({ m }) {
 }
 
 // Current club members with batch / gender filters. The server decides which contact details are sent.
-export default function MembersDirectory() {
+// site: the public /members page — no download buttons, membership-state or batch filters there (dashboard keeps them)
+export default function MembersDirectory({ site = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [batch, setBatch] = useState('');
@@ -161,7 +162,7 @@ export default function MembersDirectory() {
         <StatCard label="Batches" value={data?.batches.length} icon={FaUsers} tone="amber" loading={!data} />
       </StatGrid>
 
-      {data?.viewer.admin && (
+      {data?.viewer.admin && !site && (
         <div className="mb-4 flex justify-end">
           <ExportButtons filename="club-members" title="Club members" load={loadMemberDetails} disabled={!data.members.length} />
         </div>
@@ -183,11 +184,13 @@ export default function MembersDirectory() {
             className="h-10 w-full rounded-lg border border-line/15 bg-canvas pl-8 pr-3 text-sm text-ink placeholder-faint focus:border-primary-500 focus:outline-none"
           />
         </label>
-        <select value={batch} onChange={(e) => setBatch(e.target.value)} aria-label="Batch" className="h-10 rounded-lg border border-line/15 bg-canvas px-3 text-sm text-ink focus:border-primary-500 focus:outline-none">
-          <option value="">All batches</option>
-          {data?.batches.map((b) => <option key={b} value={b}>{b}</option>)}
-        </select>
-        {data?.viewer.admin && (
+        {!site && (
+          <select value={batch} onChange={(e) => setBatch(e.target.value)} aria-label="Batch" className="h-10 rounded-lg border border-line/15 bg-canvas px-3 text-sm text-ink focus:border-primary-500 focus:outline-none">
+            <option value="">All batches</option>
+            {data?.batches.map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+        )}
+        {data?.viewer.admin && !site && (
           <select value={state} onChange={(e) => setState(e.target.value)} aria-label="Membership" className="h-10 rounded-lg border border-line/15 bg-canvas px-3 text-sm text-ink focus:border-primary-500 focus:outline-none">
             {STATES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
           </select>

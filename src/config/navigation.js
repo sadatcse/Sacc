@@ -10,13 +10,14 @@ export const mainNav = [
   { label: 'Alumni', href: '/alumni' },
   { label: 'News', href: '/news' },
   { label: 'Gallery', href: '/gallery' },
+  { label: 'Club Members', href: '/members', auth: true }, // members-only page: visitors go to sign in (kept out of footer & sitemap)
   { label: 'Contact', href: '/contact' },
   { label: 'Join Us', href: '/join' },
 ];
 
 // Footer "Explore" column — the main menu without these pages, plus certificate verification
 const FOOTER_HIDDEN = ['/gallery', '/join'];
-export const footerNav = [...mainNav.filter((link) => !FOOTER_HIDDEN.includes(link.href)), { label: 'Verify Certificate', href: '/certificates' }];
+export const footerNav = [...mainNav.filter((link) => !link.auth && !FOOTER_HIDDEN.includes(link.href)), { label: 'Verify Certificate', href: '/certificates' }];
 
 export const legalNav = [
   { label: 'Terms of Use', href: '/legal/termsofuse' },

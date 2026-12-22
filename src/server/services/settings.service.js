@@ -12,6 +12,7 @@ import { BUILTIN_COMMITTEE_TYPES, DEFAULT_COMMITTEE_TYPES, MAX_COMMITTEE_TYPES }
 import CommitteePosition from '@/models/CommitteePosition';
 import { DEFAULT_PAYMENT_METHODS, KIND, MOBILE_ACCOUNT_TYPES, PAYMENT_PURPOSES } from '@/config/payment-methods';
 import { uploadPdf } from '@/server/services/drive.service';
+import { formatStudentId } from '@/lib/student-id';
 
 export const DEFAULTS = {
   site: {
@@ -61,11 +62,11 @@ export const DEFAULTS = {
     show: true,
     title: 'Project Showcase',
     items: [
-      { title: 'Smart Home Automation', image: '/projects/smart-home-automation.jpg', link: '' },
-      { title: 'AI-Powered Chatbot', image: '/projects/ai-chatbot.jpg', link: '' },
-      { title: 'E-Commerce Web App', image: '/projects/ecommerce-web-app.jpg', link: '' },
-      { title: 'Robot Arm Controller', image: '/projects/robot-arm-controller.jpg', link: '' },
-      { title: 'Traffic Sign Detection', image: '/projects/traffic-sign-detection.jpg', link: '' },
+      { title: 'Smart Home Automation', image: '/projects/smart-home-automation.jpg', link: '', members: [{ name: 'Nusrat Jahan Mim', studentId: '221-0043-014' }, { name: 'Tanvir Ahmed Rafi', studentId: '221-0043-027' }] },
+      { title: 'AI-Powered Chatbot', image: '/projects/ai-chatbot.jpg', link: '', members: [{ name: 'Mehedi Hasan Shuvo', studentId: '222-0043-008' }, { name: 'Sumaiya Akter Riya', studentId: '222-0043-031' }, { name: 'Arif Hossain', studentId: '222-0043-045' }] },
+      { title: 'E-Commerce Web App', image: '/projects/ecommerce-web-app.jpg', link: '', members: [{ name: 'Fahim Shahriar', studentId: '231-0043-012' }, { name: 'Jannatul Ferdous Tania', studentId: '231-0043-019' }] },
+      { title: 'Robot Arm Controller', image: '/projects/robot-arm-controller.jpg', link: '', members: [{ name: 'Rakibul Islam Sakib', studentId: '223-0043-006' }, { name: 'Imran Kabir Joy', studentId: '223-0043-022' }, { name: 'Sadia Islam Nabila', studentId: '223-0043-038' }] },
+      { title: 'Traffic Sign Detection', image: '/projects/traffic-sign-detection.jpg', link: '', members: [{ name: 'Shahriar Kabir Nayeem', studentId: '232-0043-003' }, { name: 'Farhana Yasmin Mou', studentId: '232-0043-041' }] },
     ],
   },
   // Contact details shown on /contact, the home page, the footer, legal pages and emails (Settings → Contact details)
@@ -189,6 +190,7 @@ const rows = (value, max, shape) =>
     .filter((row) => Object.values(row).some(Boolean));
 
 export const MAX_PROJECTS = 20;
+export const MAX_PROJECT_MEMBERS = 10;
 const SITE_PATH = /^\/(?!\/)[^\s]*$/; // a page / file on this site: /news/…, /projects/…
 const HTTP_URL = /^https:\/\/[^\s]+$|^http:\/\/[^\s]+$/i;
 // Only Google Maps may be embedded in the iframe on /contact
@@ -325,8 +327,16 @@ const CLEANERS = {
     timeline: rows(input.timeline, 40, { year: 10, title: 120, text: 600, link: 600 }).map(timelineLink),
   }),
   projects: (input) => {
-    const items = rows(input.items, MAX_PROJECTS, { title: 120, image: 600, link: 600 });
+    // Each project: title, photo, optional link, and who completed it ([{ name, studentId }], up to MAX_PROJECT_MEMBERS)
+    const items = (Array.isArray(input.items) ? input.items : [])
+      .slice(0, MAX_PROJECTS)
+      .map((row) => ({
+        ...rows([row], 1, { title: 120, image: 600, link: 600 })[0],
+        members: rows(row?.members, MAX_PROJECT_MEMBERS, { name: 100, studentId: 20 }).map((m) => ({ name: m.name, studentId: formatStudentId(m.studentId) })),
+      }))
+      .filter((item) => item.title || item.image || item.link || item.members.length);
     for (const item of items) {
+      if (item.members.some((m) => !m.name)) throw new HttpError(400, `"${item.title || 'Project'}": every person in "Completed by" needs a name.`);
       if (!item.title) throw new HttpError(400, 'Every project needs a title.');
       if (!item.image) throw new HttpError(400, `"${item.title}": add a photo.`);
       if (!SITE_PATH.test(item.image) && !HTTP_URL.test(item.image)) throw new HttpError(400, `"${item.title}": the photo must be an uploaded image or a https:// link.`);

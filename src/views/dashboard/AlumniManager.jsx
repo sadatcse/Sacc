@@ -16,6 +16,7 @@ import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import Modal from '@/components/ui/Modal';
 import { formatStudentId } from '@/lib/student-id';
 
 // Same fields alumni edit themselves (src/config/profiles.js), plus admin-only ones
@@ -34,6 +35,79 @@ const FIELDS = [
 ];
 
 const FEATURED_LIMIT = 6;
+
+const REJECT_REASONS = [
+  'The Student ID does not match our records.',
+  'You have not graduated from the CSE Department yet.',
+  'Some details are missing or wrong (batch, shift or graduation year).',
+  'An alumni account for you already exists.',
+];
+
+// Reject a pending alumnus: the reason (required) is emailed to them word for word
+function RejectDialog({ alumnus, onClose, onDone }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const email = alumnus.user?.email || alumnus.links?.email;
+  const submit = async () => {
+    if (!reason.trim()) return setError('Write the reason — it is sent to the alumnus by email.');
+    setBusy(true);
+    setError('');
+    try {
+      const res = await apiSecure.post(`/alumni/${alumnus._id}/reject`, { reason });
+      onDone(res.data);
+    } catch (err) {
+      setError(apiError(err, 'Could not reject.'));
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={busy ? undefined : onClose}
+      title={`Reject ${alumnus.name}?`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="danger" onClick={submit} disabled={busy}><FaTimes /> {busy ? 'Rejecting…' : 'Reject & send email'}</Button>
+        </>
+      }
+    >
+      <Alert type="error" className="mb-3">{error}</Alert>
+      <p className="mb-3 text-sm text-body">
+        {alumnus.user?.status === 'pending'
+          ? 'Their sign-up and login are removed, so they can register again with the correct details.'
+          : 'The entry stays off the website; they can fix their profile and ask again.'}{' '}
+        {email ? <>The reason below is emailed to <b className="text-ink">{email}</b>.</> : <b className="text-amber-600">This entry has no email address — nobody will be notified.</b>}
+      </p>
+      <label htmlFor="reject-reason" className="mb-1.5 block text-sm font-medium text-ink-2">Reason for rejecting <span className="text-red-500">*</span></label>
+      <textarea
+        id="reject-reason"
+        rows={5}
+        maxLength={1000}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="Explain why, and what they should do next…"
+        className="w-full rounded-lg border border-line/15 bg-canvas px-3 py-2 text-sm text-ink outline-none placeholder:text-faint focus:border-orange-500"
+        autoFocus
+      />
+      <p className="mt-1 text-right text-xs text-subtle">{reason.length}/1000</p>
+      <p className="mb-2 mt-2 text-xs font-medium text-muted">Quick reasons (click to add):</p>
+      <div className="flex flex-wrap gap-2">
+        {REJECT_REASONS.map((r) => (
+          <button
+            key={r}
+            type="button"
+            onClick={() => setReason((v) => (v.trim() ? `${v.trim()}\n${r}` : r))}
+            className="rounded-full border border-line/15 px-3 py-1 text-left text-xs text-body hover:border-orange-500/60 hover:text-ink"
+          >
+            {r}
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
 
 // Requests to become alumni sent earlier by students (the student form was removed). Approve = their account becomes alumni.
 function AlumniRequests({ onApproved }) {
@@ -104,6 +178,7 @@ export default function AlumniManager() {
   const [editing, setEditing] = useState(null);
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
+  const [rejecting, setRejecting] = useState(null);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -201,11 +276,23 @@ export default function AlumniManager() {
           {a.hideProfile ? (
             <Badge color="gray">hidden by alumnus</Badge>
           ) : (
-            <Badge color={a.approved ? 'green' : 'amber'}>{a.approved ? 'listed' : 'pending'}</Badge>
+            <Badge color={a.approved ? 'green' : a.rejectReason ? 'red' : 'amber'}>{a.approved ? 'listed' : a.rejectReason ? 'rejected' : 'pending'}</Badge>
           )}
           <button type="button" onClick={(e) => toggleApproved(a, e)} className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline">
             {a.approved ? 'Hide' : 'Approve'}
           </button>
+          {!a.approved && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setRejecting(a);
+              }}
+              className="text-xs font-medium text-red-600 hover:underline dark:text-red-400"
+            >
+              Reject
+            </button>
+          )}
         </div>
       ),
     },
@@ -246,6 +333,19 @@ export default function AlumniManager() {
         <DataTable columns={columns} rows={pageItems} loading={loading} onRowClick={(a) => setEditing(a)} emptyTitle="No alumni found" />
         <Pagination page={page} pageCount={pageCount} onChange={setPage} />
       </Card>
+
+      {rejecting && (
+        <RejectDialog
+          alumnus={rejecting}
+          onClose={() => setRejecting(null)}
+          onDone={({ message, data }) => {
+            if (data?.removedAccount) setRows((list) => list.filter((a) => a._id !== rejecting._id));
+            else replace({ ...rejecting, rejectReason: 'rejected' });
+            setRejecting(null);
+            setNotice(message);
+          }}
+        />
+      )}
 
       {editing && (
         <CrudModal

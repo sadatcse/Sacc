@@ -6,6 +6,7 @@ import {
   FaCamera, FaCreditCard, FaPaperPlane, FaCheckCircle, FaExclamationTriangle, FaLock, FaKey, FaExternalLinkAlt, FaSyncAlt, FaCopy,
 } from 'react-icons/fa';
 import { api, apiError } from '@/lib/api-client';
+import { alertError, alertProblems } from '@/lib/alert';
 import { cn } from '@/lib/utils';
 import {
   BLOOD_GROUPS, GENDER_OPTIONS, MAX_SOFT_SKILLS, PHOTO_MAX_BYTES, PHOTO_TYPES, SHIFT_OPTIONS, SOFT_SKILLS, TSHIRT_SIZES, batchRange,
@@ -15,7 +16,7 @@ import PayTo from '@/components/payments/PayTo';
 import Modal from '@/components/ui/Modal';
 
 const inputClass =
-  'h-11 w-full rounded-lg border border-line/10 bg-canvas/60 px-3 text-sm text-ink outline-none transition-colors placeholder:text-faint hover:border-orange-500/50 focus:border-orange-500 disabled:cursor-not-allowed disabled:opacity-50 [&>option]:bg-surface';
+  'h-11 w-full rounded-lg border border-line/10 aria-[invalid=true]:border-red-500 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-500/30 bg-canvas/60 px-3 text-sm text-ink outline-none transition-colors placeholder:text-faint hover:border-orange-500/50 focus:border-orange-500 disabled:cursor-not-allowed disabled:opacity-50 [&>option]:bg-surface';
 
 function Field({ label, icon: Icon, name, optional, children, className }) {
   return (
@@ -55,6 +56,58 @@ const facebookHref = (v) => {
   if (!t) return '';
   return /^https?:\/\//i.test(t) ? t : `https://${/\.\w{2,}/.test(t) ? t : `facebook.com/${t.replace(/^@/, '')}`}`;
 };
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^\+?[\d\s-]{8,20}$/;
+const MIN_PASSWORD = 8;
+
+// Every problem in the form at once: [{ field, label, message }] — same rules as the server
+function findProblems(form, { password, confirmPassword, hasMethods, kind }) {
+  const v = (name) => String(form.elements[name]?.value ?? '').trim();
+  const problems = [];
+  const add = (field, label, message) => problems.push({ field, label, message });
+
+  if (!v('firstName')) add('firstName', 'First Name', 'Write your first name.');
+  if (!v('lastName')) add('lastName', 'Last Name', 'Write your last name.');
+  if (!v('personalEmail')) add('personalEmail', 'Email', 'Write your email address — you will sign in with it.');
+  else if (!EMAIL_RE.test(v('personalEmail'))) add('personalEmail', 'Email', `“${v('personalEmail')}” is not a valid email. Example: name@gmail.com`);
+  if (!v('phone')) add('phone', 'Phone', 'Write your WhatsApp phone number.');
+  else if (!PHONE_RE.test(v('phone'))) add('phone', 'Phone', 'Use digits only, 8–20 long. Example: 01712345678');
+  if (v('backupPhone') && !PHONE_RE.test(v('backupPhone'))) add('backupPhone', 'Backup Phone', 'Use digits only, 8–20 long — or leave it empty.');
+
+  if (!v('studentId')) add('studentId', 'Student ID', 'Write your 10-digit Student ID. Example: 241-0043-006');
+  else if (!/^\d{3}-\d{4}-\d{3}$/.test(v('studentId'))) add('studentId', 'Student ID', `Must have exactly 10 digits — you typed ${v('studentId').replace(/\D/g, '').length}. Example: 241-0043-006`);
+  if (!v('department')) add('department', 'Department', 'Write your department.');
+  if (!v('batch')) add('batch', 'Batch', 'Choose your batch from the list.');
+
+  if (!password) add('password', 'Password', `Choose a password of at least ${MIN_PASSWORD} characters (or press “Generate password”).`);
+  else if (password.length < MIN_PASSWORD) add('password', 'Password', `Too short — ${password.length} characters. Use at least ${MIN_PASSWORD}.`);
+  if (password && !confirmPassword) add('confirmPassword', 'Confirm password', 'Type the same password again.');
+  else if (password && password !== confirmPassword) add('confirmPassword', 'Confirm password', 'Does not match the password above.');
+
+  if (hasMethods) {
+    if (!v('paymentMethod')) add('paymentMethod', 'Payment method', 'Choose how you paid the membership fee (bKash, Nagad …).');
+    else if (kind?.from?.required && !v('paymentFrom')) add('paymentFrom', kind.from.label, 'Write the number you sent the money from.');
+  }
+  return problems;
+}
+
+// Mark the fields that have a problem (red border) and clear the rest
+function markInvalid(form, fields) {
+  form.querySelectorAll('[aria-invalid="true"]').forEach((el) => el.removeAttribute('aria-invalid'));
+  fields.forEach((name) => {
+    const el = form.elements[name];
+    if (el && !(el instanceof RadioNodeList)) el.setAttribute('aria-invalid', 'true');
+  });
+}
+
+function focusField(form, name) {
+  const el = form.elements[name];
+  const target = el instanceof RadioNodeList ? el[0] : el;
+  if (!target) return;
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  target.focus({ preventScroll: true });
+}
 
 // Strong random password (no look-alike characters 0/O, 1/l/I)
 function makePassword(length = 12) {
@@ -118,7 +171,6 @@ const EXPERIENCE_SAMPLE = `Example:
 export default function JoinForm({ settings, methods = [] }) {
   const [payment, setPayment] = useState('');
   const [photoPreview, setPhotoPreview] = useState('');
-  const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(null);
   const [studentId, setStudentId] = useState('');
@@ -136,36 +188,42 @@ export default function JoinForm({ settings, methods = [] }) {
 
   const onPhoto = (e) => {
     const file = e.target.files?.[0];
-    setError('');
     if (!file) return setPhotoPreview('');
     if (!PHOTO_TYPES.includes(file.type)) {
       e.target.value = '';
       setPhotoPreview('');
-      return setError('The photo must be a JPG, PNG or WebP image.');
+      return alertError('Photo not accepted', `“${file.name}” is not a JPG, PNG or WebP image. Choose another photo — or leave it empty, the photo is optional.`);
     }
     if (file.size > PHOTO_MAX_BYTES) {
       e.target.value = '';
       setPhotoPreview('');
-      return setError('The photo must be 2 MB or smaller.');
+      return alertError('Photo too large', `“${file.name}” is ${(file.size / 1024 / 1024).toFixed(1)} MB. The photo must be 2 MB or smaller — or leave it empty, the photo is optional.`);
     }
     setPhotoPreview(URL.createObjectURL(file));
   };
 
   const submit = async (e) => {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    if (password !== confirmPassword) {
-      setError('The passwords do not match.');
+    const el = e.currentTarget;
+    const problems = findProblems(el, { password, confirmPassword, hasMethods: methods.length > 0, kind });
+    markInvalid(el, problems.map((p) => p.field));
+    if (problems.length) {
+      alertProblems(
+        problems.length === 1 ? '1 thing needs fixing' : `${problems.length} things need fixing`,
+        problems,
+        { intro: 'Your application was not submitted. Please fix these and press Submit again:', onClose: () => focusField(el, problems[0].field) }
+      );
       return;
     }
     setSubmitting(true);
-    setError('');
     try {
-      const res = await api.post('/membership', form);
+      const res = await api.post('/membership', new FormData(el));
       setDone(res.data);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setError(apiError(err, 'Could not submit your application. Please try again.'));
+      const status = err?.response?.status;
+      const message = apiError(err, status ? 'The server could not save your application. Please try again in a minute.' : 'Could not reach the server — check your internet connection and try again.');
+      alertError(status === 409 ? 'Already registered' : status === 403 ? 'Registration closed' : 'Application not submitted', message);
     } finally {
       setSubmitting(false);
     }
@@ -188,7 +246,7 @@ export default function JoinForm({ settings, methods = [] }) {
   }
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-4xl rounded-2xl border border-line/10 bg-surface/70 p-6 shadow-2xl md:p-10" encType="multipart/form-data">
+    <form noValidate onSubmit={submit} onInput={(e) => e.target.removeAttribute?.('aria-invalid')} onChange={(e) => e.target.removeAttribute?.('aria-invalid')} className="mx-auto max-w-4xl rounded-2xl border border-line/10 bg-surface/70 p-6 shadow-2xl md:p-10" encType="multipart/form-data">
       <div
         className={cn(
           'mb-8 flex items-start gap-3 rounded-xl border px-4 py-3',
@@ -373,8 +431,6 @@ export default function JoinForm({ settings, methods = [] }) {
         <Field label="Experience" name="experience" optional>
           <textarea id="experience" name="experience" rows={6} maxLength={3000} placeholder={EXPERIENCE_SAMPLE} className={cn(inputClass, 'h-auto py-3')} />
         </Field>
-
-        {error && <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
 
         <div className="text-center">
           <button

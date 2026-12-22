@@ -26,10 +26,11 @@ export default function Navbar() {
   const [openOn, setOpenOn] = useState(null);
   const open = openOn === pathname;
   const setOpen = (value) => setOpenOn(value ? pathname : null);
-  const links = mainNav.filter((l) => l.href !== JOIN_HREF); // "Join Us" is shown as a button
   const router = useRouter();
   // Signed-in user (null = visitor, undefined = still checking — show neither button nor avatar yet)
   const [user, setUser] = useState(undefined);
+  // "Join Us" is shown as a button. Members-only links (Club Members) show to everyone — visitors are sent to sign in.
+  const links = mainNav.filter((l) => l.href !== JOIN_HREF);
 
   useEffect(() => {
     let active = true;

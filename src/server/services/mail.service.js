@@ -247,6 +247,28 @@ export async function sendAccountApproved(user) {
   });
 }
 
+// Dashboard → Alumni → Reject: the admin's reason, word for word. Always sent (the person must learn why).
+export async function sendAlumniRejected({ name, email, reason, removedAccount }) {
+  if (!email) return { sent: false, error: 'No email address' };
+  const cfg = await getMailConfig();
+  const first = String(name || '').split(' ')[0] || 'there';
+  const next = removedAccount
+    ? 'Your sign-up has been removed, so you can register again with the correct details.'
+    : 'Please sign in and update your alumni profile, then let us know.';
+  return send(cfg, {
+    to: email,
+    subject: `Your alumni registration was not approved — ${siteConfig.shortName}`,
+    html: layout({
+      heading: `Hello ${first}, your alumni registration was not approved`,
+      intro: `We reviewed your alumni registration on the <b>${e(siteConfig.name)}</b> website and could not approve it this time. Here is the reason:`,
+      body: `<div style="margin:16px 0;padding:14px 16px;border-left:4px solid #dc2626;background:#fef2f2;color:#7f1d1d;border-radius:6px;white-space:pre-line">${e(reason)}</div><p style="margin:0">${e(next)} If you have questions, simply reply to this email.</p>`,
+      button: removedAccount ? { label: 'Register again', href: `${site()}/register` } : { label: 'Sign in', href: `${site()}/login` },
+    }),
+    text: toText(`Hello ${first},`, 'Your alumni registration was not approved.', `Reason: ${reason}`, next, removedAccount ? `${site()}/register` : `${site()}/login`),
+    replyTo: cfg.adminEmail || undefined,
+  });
+}
+
 export async function sendAccountAdminNotice(user, profile) {
   const cfg = await getMailConfig();
   if (!cfg.notify.accountAdmin || !cfg.adminEmail) return { sent: false, error: 'Turned off' };

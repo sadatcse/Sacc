@@ -65,7 +65,7 @@ export function proxy(request) {
   // 3. /account → any signed-in user
   if (pathname.startsWith('/account') && !session) return redirectToLogin(request, pathname, Boolean(token));
 
-  // 4. Members-only pages (alumni profiles) → any signed-in user; others sign in and come back
+  // 4. Members-only pages (alumni profiles, club members) → any signed-in user; others sign in and come back
   if (isMembersOnlyPath(pathname) && !session) return redirectToLogin(request, pathname, Boolean(token));
 
   // 5. Signed-in users skip the login / register pages (back to where they were going, or their home)
@@ -78,5 +78,5 @@ export function proxy(request) {
 }
 
 export const config = {
-  matcher: ['/api/:path*', '/dashboard/:path*', '/account/:path*', '/alumni/:slug', '/login', '/register'],
+  matcher: ['/api/:path*', '/dashboard/:path*', '/account/:path*', '/alumni/:slug', '/members', '/login', '/register'],
 };

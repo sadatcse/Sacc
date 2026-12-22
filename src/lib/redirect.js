@@ -8,4 +8,4 @@ export function safeRedirect(from, role, fallback) {
 }
 
 // Pages that need a signed-in user (any role). Checked by proxy.js and by the pages themselves.
-export const isMembersOnlyPath = (pathname) => /^\/alumni\/[^/]+\/?$/.test(pathname);
+export const isMembersOnlyPath = (pathname) => /^\/alumni\/[^/]+\/?$/.test(pathname) || /^\/members\/?$/.test(pathname);

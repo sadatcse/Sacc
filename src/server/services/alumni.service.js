@@ -128,7 +128,7 @@ export async function updateAlumni(id, input) {
   if (data.name === '') throw new HttpError(400, 'Name cannot be empty.');
   // Alumni ID typed by an admin ('' → a new one is given while the entry is approved)
   const idUpdate = 'alumniId' in input ? await cleanIdInput('alumni', input.alumniId, id) : {};
-  let row = await AlumniProfile.findByIdAndUpdate(id, { $set: { ...data, ...idUpdate.$set }, ...(idUpdate.$unset && { $unset: idUpdate.$unset }) }, { returnDocument: 'after', runValidators: true })
+  let row = await AlumniProfile.findByIdAndUpdate(id, { $set: { ...data, ...idUpdate.$set, ...(data.approved === true && { rejectReason: '' }) }, ...(idUpdate.$unset && { $unset: idUpdate.$unset }) }, { returnDocument: 'after', runValidators: true })
     .populate('user', 'email status')
     .lean();
   if (!row) throw notFound('Alumni entry');
@@ -160,6 +160,29 @@ export async function deleteAlumni(id) {
   }
   await row.deleteOne();
   return { name: row.name, restoredStudent };
+}
+
+// Dashboard → Alumni → Reject (pending entries only). → { name, email, reason, removedAccount }
+// A sign-up that was never approved is removed with its login, so the person can register again with
+// correct details. An entry whose login is already active (or that has no login) stays unlisted, with the reason.
+export async function rejectAlumni(id, input = {}) {
+  assertId(id, 'alumni');
+  const reason = str(input.reason, 1000);
+  if (!reason) throw new HttpError(400, 'Write the reason for rejecting — it is emailed to the alumnus.');
+  const row = await AlumniProfile.findById(id);
+  if (!row) throw notFound('Alumni entry');
+  if (row.approved) throw new HttpError(409, 'This alumnus is already listed. Use “Hide” to take the entry off the website.');
+  const user = row.user ? await User.findById(row.user) : null;
+  const email = user?.email || row.links?.email || '';
+  const name = user?.name || row.name;
+  if (user?.status === 'pending' && user.role === 'alumni') {
+    await Promise.all([user.deleteOne(), row.deleteOne()]);
+    return { name, email, reason, removedAccount: true };
+  }
+  row.rejectReason = reason;
+  row.rejectedAt = new Date();
+  await row.save();
+  return { name, email, reason, removedAccount: false };
 }
 
 export async function countAlumni() {
