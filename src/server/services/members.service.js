@@ -31,7 +31,7 @@ export async function listMembers({ batch, gender, search } = {}, viewer) {
   }
   const [rows, batches, totals] = await Promise.all([
     MembershipApplication.find(filter)
-      .select('memberId firstName lastName studentId department batch shift gender phone personalEmail facebook bloodGroup user status reviewedAt createdAt joinedAt expiresAt')
+      .select('memberId firstName lastName studentId department batch shift gender phone backupPhone personalEmail facebook bloodGroup softSkills experience user status reviewedAt createdAt joinedAt expiresAt')
       .sort({ batch: -1, firstName: 1 })
       .limit(2000)
       .lean(),
@@ -39,8 +39,9 @@ export async function listMembers({ batch, gender, search } = {}, viewer) {
     MembershipApplication.aggregate([{ $match: { status: 'approved' } }, { $group: { _id: '$gender', count: { $sum: 1 } } }]),
   ]);
 
-  const photos = new Map(
-    (await StudentProfile.find({ user: { $in: rows.map((r) => r.user).filter(Boolean) } }).select('user photo').lean()).map((p) => [String(p.user), p.photo])
+  // Photo, "About you" and skills from the member's own profile (Account → Profile)
+  const profiles = new Map(
+    (await StudentProfile.find({ user: { $in: rows.map((r) => r.user).filter(Boolean) } }).select('user photo bio skills').lean()).map((p) => [String(p.user), p])
   );
   const seeAll = viewer.admin || viewer.gender === 'female';
 
@@ -57,12 +58,18 @@ export async function listMembers({ batch, gender, search } = {}, viewer) {
       shift: m.shift,
       gender: m.gender || '',
       bloodGroup: m.bloodGroup,
-      photo: (m.user && photos.get(String(m.user))) || '',
+      photo: (m.user && profiles.get(String(m.user))?.photo) || '',
+      // Shown in the profile popup (click a card)
+      softSkills: m.softSkills || [],
+      experience: m.experience || '',
+      bio: (m.user && profiles.get(String(m.user))?.bio) || '',
+      skills: (m.user && profiles.get(String(m.user))?.skills) || [],
       memberSince: period.joinedAt,
       // Membership period (admins only)
       ...(viewer.admin && { expiresAt: period.expiresAt, expired: period.expired }),
       contactHidden: hidden,
       phone: hidden ? '' : m.phone,
+      backupPhone: hidden ? '' : m.backupPhone || '',
       email: hidden ? '' : m.personalEmail,
       facebook: hidden ? '' : m.facebook,
     };

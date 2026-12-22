@@ -27,10 +27,14 @@ export default function AuthCard({ title, subtitle, children, footer }) {
 }
 
 // Text input for the auth pages
-export function AuthInput({ label, name, ...props }) {
+// star: show an orange * after the label of a required field (sign-up form)
+export function AuthInput({ label, name, star = false, ...props }) {
   return (
     <label htmlFor={name} className="block">
-      <span className="mb-1.5 block text-sm font-medium text-body">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-body">
+        {label}
+        {star && props.required && <span className="ml-0.5 text-orange-500" aria-hidden>*</span>}
+      </span>
       <input
         id={name}
         name={name}

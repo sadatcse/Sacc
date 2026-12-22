@@ -16,13 +16,17 @@ function formatIdInput(value) {
   return [d.slice(0, 3), d.slice(3, 7), d.slice(7)].filter(Boolean).join('-');
 }
 
-function AuthSelect({ label, name, options, placeholder = 'Choose…', ...props }) {
+function AuthSelect({ label, name, options, placeholder = 'Choose…', required, ...props }) {
   return (
     <label htmlFor={name} className="block">
-      <span className="mb-1.5 block text-sm font-medium text-body">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-body">
+        {label}
+        {required && <span className="ml-0.5 text-orange-500" aria-hidden>*</span>}
+      </span>
       <select
         id={name}
         name={name}
+        required={required}
         className="h-11 w-full rounded-lg border border-line/10 bg-canvas/60 px-3 text-sm text-ink outline-none transition-colors hover:border-orange-500/50 focus:border-orange-500 [&>option]:bg-surface"
         {...props}
       >
@@ -150,10 +154,10 @@ export default function RegisterView() {
         </div>
 
         <AuthError>{error}</AuthError>
-        <AuthInput label="Full name" name="name" autoComplete="name" value={values.name} onChange={set('name')} required />
+        <AuthInput star label="Full name" name="name" autoComplete="name" value={values.name} onChange={set('name')} required />
         <div className="grid gap-4 sm:grid-cols-2">
-          <AuthInput label="Email" name="email" type="email" autoComplete="email" value={values.email} onChange={set('email')} required />
-          <AuthInput label={phoneRequired ? 'Mobile number' : 'Phone (optional)'} name="phone" type="tel" autoComplete="tel" placeholder="01XXXXXXXXX" value={values.phone} onChange={set('phone')} required={phoneRequired} />
+          <AuthInput star label="Email" name="email" type="email" autoComplete="email" value={values.email} onChange={set('email')} required />
+          <AuthInput star label={phoneRequired ? 'Mobile number' : 'Phone (optional)'} name="phone" type="tel" autoComplete="tel" placeholder="01XXXXXXXXX" value={values.phone} onChange={set('phone')} required={phoneRequired} />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.map(({ name, label, required, options, format, ...input }) =>
@@ -161,6 +165,7 @@ export default function RegisterView() {
               <AuthSelect key={name} label={label} name={name} options={options} value={values[name]} onChange={set(name)} required={required} />
             ) : (
               <AuthInput
+                star
                 key={name}
                 label={required ? label : `${label} (optional)`}
                 name={name}
@@ -173,8 +178,8 @@ export default function RegisterView() {
           )}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <AuthInput label="Password" name="password" type="password" autoComplete="new-password" minLength={8} value={values.password} onChange={set('password')} required />
-          <AuthInput label="Confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} value={values.confirm} onChange={set('confirm')} required />
+          <AuthInput star label="Password" name="password" type="password" autoComplete="new-password" minLength={8} value={values.password} onChange={set('password')} required />
+          <AuthInput star label="Confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} value={values.confirm} onChange={set('confirm')} required />
         </div>
         <p className="text-xs text-subtle">At least 8 characters. You can sign in once an admin approves your account — we’ll email you.</p>
         <AuthButton disabled={submitting}>{submitting ? 'Creating account…' : 'Create account'}</AuthButton>

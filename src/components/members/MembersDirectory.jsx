@@ -9,6 +9,7 @@ import ExportButtons from '@/components/dashboard/ExportButtons';
 import StatCard, { StatGrid } from '@/components/dashboard/StatCard';
 import Alert from '@/components/ui/Alert';
 import Skeleton from '@/components/ui/Skeleton';
+import Modal from '@/components/ui/Modal';
 import { formatStudentId, studentIdMatches } from '@/lib/student-id';
 
 const SHIFT = { day: 'Day', evening: 'Evening' };
@@ -46,15 +47,16 @@ async function loadMemberDetails() {
 const tel = (phone) => phone.replace(/[^\d+]/g, '');
 const whatsapp = (phone) => phone.replace(/\D/g, '').replace(/^0(?=1)/, '880');
 
-function Avatar({ member }) {
+function Avatar({ member, size = 'h-12 w-12 text-base' }) {
   if (member.photo) {
     // eslint-disable-next-line @next/next/no-img-element -- member-supplied photo URL
-    return <img src={member.photo} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />;
+    return <img src={member.photo} alt="" className={cn('shrink-0 rounded-full object-cover', size)} />;
   }
   return (
     <span
       className={cn(
-        'flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-semibold text-white',
+        'flex shrink-0 items-center justify-center rounded-full font-semibold text-white',
+        size,
         member.gender === 'female' ? 'bg-gradient-to-br from-pink-500 to-rose-500' : 'bg-gradient-to-br from-red-600 to-orange-500'
       )}
     >
@@ -63,10 +65,60 @@ function Avatar({ member }) {
   );
 }
 
-function MemberCard({ m }) {
-  const chip = 'inline-flex h-8 items-center gap-1.5 rounded-md border border-line/10 px-2.5 text-xs font-medium text-body transition-colors hover:border-primary-500 hover:text-ink';
+const chip = 'inline-flex h-8 items-center gap-1.5 rounded-md border border-line/10 px-2.5 text-xs font-medium text-body transition-colors hover:border-primary-500 hover:text-ink';
+const stop = (e) => e.stopPropagation(); // contact links inside a clickable card
+
+function ContactLinks({ m, backup = false }) {
+  if (m.contactHidden) {
+    return <p className="flex items-center gap-1.5 text-xs text-subtle"><FaLock aria-hidden className="text-[10px]" /> Contact details are private</p>;
+  }
   return (
-    <li className="flex flex-col rounded-xl border border-line/10 bg-surface p-4">
+    <div className="flex flex-wrap gap-1.5">
+      {m.phone && (
+        <>
+          <a href={`tel:${tel(m.phone)}`} onClick={stop} className={chip}><FaPhoneAlt aria-hidden className="text-[10px]" /> {formatPhone(m.phone)}</a>
+          <a href={`https://wa.me/${whatsapp(m.phone)}`} onClick={stop} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${m.name}`} title="WhatsApp" className={chip}><FaWhatsapp aria-hidden /></a>
+        </>
+      )}
+      {backup && m.backupPhone && <a href={`tel:${tel(m.backupPhone)}`} onClick={stop} className={chip} title="Backup phone"><FaPhoneAlt aria-hidden className="text-[10px]" /> {formatPhone(m.backupPhone)}</a>}
+      {m.email && <a href={`mailto:${m.email}`} onClick={stop} aria-label={`Email ${m.name}`} title={m.email} className={chip}><FaEnvelope aria-hidden />{backup && <span className="max-w-[14rem] truncate">{m.email}</span>}</a>}
+      {m.facebook && <a href={m.facebook} onClick={stop} target="_blank" rel="noopener noreferrer" aria-label={`${m.name} on Facebook`} title="Facebook" className={chip}><FaFacebookF aria-hidden />{backup && 'Facebook'}</a>}
+    </div>
+  );
+}
+
+function Badges({ m }) {
+  return (
+    <div className="flex flex-wrap gap-1.5 text-[11px]">
+      {m.gender && (
+        <span className={cn('rounded-full px-2 py-0.5 font-medium', m.gender === 'female' ? 'bg-pink-500/10 text-pink-700 dark:text-pink-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300')}>
+          {m.gender === 'female' ? 'Female' : 'Male'}
+        </span>
+      )}
+      {m.expiresAt && (
+        <span className={cn('rounded-full px-2 py-0.5 font-medium', m.expired ? 'bg-red-500/10 text-red-700 dark:text-red-300' : 'bg-green-500/10 text-green-700 dark:text-green-300')}>
+          {m.expired ? 'Expired' : 'Valid until'} {formatDate(m.expiresAt)}
+        </span>
+      )}
+      {m.bloodGroup && (
+        <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 font-medium text-red-700 dark:text-red-300">
+          <FaTint aria-hidden className="text-[9px]" /> {m.bloodGroup}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function MemberCard({ m, onOpen }) {
+  return (
+    <li
+      role="button"
+      tabIndex={0}
+      onClick={() => onOpen(m)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(m))}
+      aria-label={`View ${m.name}'s profile`}
+      className="flex cursor-pointer flex-col rounded-xl border border-line/10 bg-surface p-4 transition-colors hover:border-orange-500/60 focus-visible:border-orange-500 focus-visible:outline-none"
+    >
       <div className="flex items-start gap-3">
         <Avatar member={m} />
         <div className="min-w-0">
@@ -80,40 +132,71 @@ function MemberCard({ m }) {
           {m.memberId && <p className="mt-0.5 font-mono text-[11px] font-semibold text-orange-600 dark:text-orange-400">{m.memberId}</p>}
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-        {m.gender && (
-          <span className={cn('rounded-full px-2 py-0.5 font-medium', m.gender === 'female' ? 'bg-pink-500/10 text-pink-700 dark:text-pink-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300')}>
-            {m.gender === 'female' ? 'Female' : 'Male'}
-          </span>
-        )}
-        {m.expiresAt && (
-          <span className={cn('rounded-full px-2 py-0.5 font-medium', m.expired ? 'bg-red-500/10 text-red-700 dark:text-red-300' : 'bg-green-500/10 text-green-700 dark:text-green-300')}>
-            {m.expired ? 'Expired' : 'Valid until'} {formatDate(m.expiresAt)}
-          </span>
-        )}
-        {m.bloodGroup && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 font-medium text-red-700 dark:text-red-300">
-            <FaTint aria-hidden className="text-[9px]" /> {m.bloodGroup}
-          </span>
-        )}
-      </div>
-      <div className="mt-auto pt-3">
-        {m.contactHidden ? (
-          <p className="flex items-center gap-1.5 text-xs text-subtle"><FaLock aria-hidden className="text-[10px]" /> Contact details are private</p>
-        ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {m.phone && (
-              <>
-                <a href={`tel:${tel(m.phone)}`} className={chip}><FaPhoneAlt aria-hidden className="text-[10px]" /> {formatPhone(m.phone)}</a>
-                <a href={`https://wa.me/${whatsapp(m.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${m.name}`} title="WhatsApp" className={chip}><FaWhatsapp aria-hidden /></a>
-              </>
-            )}
-            {m.email && <a href={`mailto:${m.email}`} aria-label={`Email ${m.name}`} title={m.email} className={chip}><FaEnvelope aria-hidden /></a>}
-            {m.facebook && <a href={m.facebook} target="_blank" rel="noopener noreferrer" aria-label={`${m.name} on Facebook`} title="Facebook" className={chip}><FaFacebookF aria-hidden /></a>}
-          </div>
-        )}
-      </div>
+      <div className="mt-2"><Badges m={m} /></div>
+      <div className="mt-auto pt-3"><ContactLinks m={m} /></div>
     </li>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <section>
+      <h4 className="mb-2 text-xs font-bold uppercase tracking-widest text-orange-600 dark:text-orange-400">{title}</h4>
+      {children}
+    </section>
+  );
+}
+
+// Popup with the member's full profile (click a card). Contact rules are the server's — hidden details never arrive.
+function MemberPopup({ m, onClose }) {
+  const rows = [
+    ['Member ID', m.memberId],
+    ['Student ID', m.studentId && formatStudentId(m.studentId)],
+    ['Batch', m.batch],
+    ['Shift', SHIFT[m.shift]],
+    ['Department', m.department],
+    ['Member since', m.memberSince && formatDate(m.memberSince)],
+  ].filter(([, v]) => v);
+  return (
+    <Modal open onClose={onClose} size="lg" title="Member profile">
+      <div className="space-y-6">
+        <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
+          <Avatar member={m} size="h-24 w-24 text-3xl" />
+          <div className="min-w-0">
+            <p className="text-xl font-bold text-ink">{m.name}</p>
+            {m.memberId && <p className="font-mono text-sm font-semibold text-orange-600 dark:text-orange-400">{m.memberId}</p>}
+            <div className="mt-2 flex justify-center sm:justify-start"><Badges m={m} /></div>
+          </div>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-3 rounded-lg border border-line/10 bg-canvas/60 p-3 text-sm sm:grid-cols-3">
+          {rows.map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-subtle">{label}</dt>
+              <dd className="break-words font-medium text-ink">{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <Section title="Contact"><ContactLinks m={m} backup /></Section>
+        {m.softSkills?.length > 0 && (
+          <Section title="Soft skills">
+            <div className="flex flex-wrap gap-1.5">
+              {m.softSkills.map((s) => <span key={s} className="rounded-full bg-orange-500/10 px-3 py-1 text-xs font-medium text-orange-700 dark:text-orange-300">{s}</span>)}
+            </div>
+          </Section>
+        )}
+        {m.skills?.length > 0 && (
+          <Section title="Skills">
+            <div className="flex flex-wrap gap-1.5">
+              {m.skills.map((s) => <span key={s} className="rounded-full border border-line/15 px-3 py-1 text-xs text-body">{s}</span>)}
+            </div>
+          </Section>
+        )}
+        {m.bio && <Section title="About"><p className="whitespace-pre-line text-sm leading-relaxed text-body">{m.bio}</p></Section>}
+        {m.experience && <Section title="Experience"><p className="whitespace-pre-line text-sm leading-relaxed text-body">{m.experience}</p></Section>}
+      </div>
+    </Modal>
   );
 }
 
@@ -126,6 +209,7 @@ export default function MembersDirectory({ site = false }) {
   const [gender, setGender] = useState('');
   const [search, setSearch] = useState('');
   const [state, setState] = useState('');
+  const [open, setOpen] = useState(null); // member shown in the profile popup
 
   useEffect(() => {
     let active = true;
@@ -216,11 +300,12 @@ export default function MembersDirectory({ site = false }) {
       ) : shown.length ? (
         <>
           <p className="mb-3 text-xs text-subtle">{shown.length} member{shown.length === 1 ? '' : 's'}</p>
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{shown.map((m) => <MemberCard key={m._id} m={m} />)}</ul>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{shown.map((m) => <MemberCard key={m._id} m={m} onOpen={setOpen} />)}</ul>
         </>
       ) : (
         <p className="rounded-xl border border-dashed border-line/15 py-12 text-center text-sm text-subtle">No members match these filters.</p>
       )}
+      {open && <MemberPopup m={open} onClose={() => setOpen(null)} />}
     </>
   );
 }
